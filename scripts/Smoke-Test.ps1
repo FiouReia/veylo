@@ -1,0 +1,163 @@
+param(
+    [switch]$Capture,
+    [switch]$Effects,
+    [switch]$Ai,
+    [switch]$Rvm,
+    [switch]$Acceleration,
+    [ValidateRange(1, 300)][int]$DurationSeconds = 30,
+    [ValidateRange(0, 8192)][int]$ModeWidth = 0,
+    [ValidateRange(0, 8192)][int]$ModeHeight = 0
+)
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName UIAutomationClient
+Add-Type -AssemblyName UIAutomationTypes
+$projectRoot = Split-Path -Parent $PSScriptRoot
+$executable = Join-Path $projectRoot 'src\Veylo.App\bin\Release\net10.0-windows10.0.19041.0\Veylo.App.exe'
+if (-not (Test-Path -LiteralPath $executable)) { throw 'Build Release first: dotnet build Veylo.sln -c Release' }
+$process = Start-Process -FilePath $executable -WorkingDirectory $projectRoot -WindowStyle Hidden -PassThru
+$result = [ordered]@{ ProcessId = $process.Id; Camera = ''; Mode = ''; DiscoveryStatus = ''; RefreshResponsive = $false; CaptureChecked = $false; EffectSamples = @(); CaptureStarts = 0; CleanExit = $false }
+$window = $null
+
+function Wait-Until([scriptblock]$Check, [string]$Description, [int]$Seconds = 20) {
+    $deadline = [DateTime]::UtcNow.AddSeconds($Seconds)
+    do {
+        if (& $Check) { return }
+        if ($process.HasExited) { throw "App exited during $Description (exit $($process.ExitCode))." }
+        Start-Sleep -Milliseconds 100
+    } while ([DateTime]::UtcNow -lt $deadline)
+    throw "Timed out: $Description"
+}
+function Find-Name([string]$Name) {
+    $condition = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty, $Name)
+    return $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $condition)
+}
+function Find-Id([string]$Id) {
+    $condition = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::AutomationIdProperty, $Id)
+    return $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $condition)
+}
+function Invoke-Button([string]$Name) {
+    $button = Find-Name $Name
+    if (-not $button.Current.IsEnabled) { throw "Button disabled: $Name" }
+    $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+}
+function Selected-Name([string]$ComboName) {
+    $items = (Find-Name $ComboName).GetCurrentPattern([System.Windows.Automation.SelectionPattern]::Pattern).Current.GetSelection()
+    if ($items.Length -gt 0) { return $items[0].Current.Name }
+    return ''
+}
+function Select-Item([string]$ComboName, [scriptblock]$MatchesItem) {
+    $combo = Find-Name $ComboName
+    if (-not $combo.Current.IsEnabled) { throw "Picker disabled: $ComboName" }
+    $expansion = $combo.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern)
+    $expansion.Expand()
+    try {
+        $condition = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::ListItem)
+        $items = $combo.FindAll([System.Windows.Automation.TreeScope]::Descendants, $condition)
+        $selected = $null
+        foreach ($item in $items) { if (& $MatchesItem $item.Current.Name) { $selected = $item; break } }
+        if ($null -eq $selected) { throw "Requested item is unavailable in $ComboName." }
+        $selected.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+    }
+    finally { $expansion.Collapse() }
+}
+function Read-Metrics {
+    $text = (Find-Id 'CameraMetrics').Current.Name
+    $pattern = '(?s)Capture: ([0-9.]+) FPS\s+Processing: ([0-9.]+) FPS\s+Preview: ([0-9.]+) FPS\s+Processing time: ([0-9.]+) ms\s+Callback.*?preview: ([0-9.]+) ms\s+Dropped: ([0-9]+)'
+    if ($text -notmatch $pattern) { return $null }
+    return [pscustomobject]@{ CaptureFps = [double]$Matches[1]; ProcessingFps = [double]$Matches[2]; PreviewFps = [double]$Matches[3]; ProcessingMs = [double]$Matches[4]; LatencyMs = [double]$Matches[5]; Dropped = [long]$Matches[6]; Text = $text }
+}
+function Measure-Effect([string]$Name) {
+    Select-Item 'Processing' { param($itemName) $itemName -eq $Name }
+    Wait-Until { (Selected-Name 'Processing') -eq $Name } "select $Name"
+    # Skip in-flight frames from the previous effect and three metric windows.
+    Start-Sleep -Seconds 3
+    $before = Read-Metrics
+    $samples = @()
+    $process.Refresh()
+    $cpuStart = $process.TotalProcessorTime.TotalSeconds
+    $measurement = [Diagnostics.Stopwatch]::StartNew()
+    for ($index = 0; $index -lt $DurationSeconds; $index++) {
+        Start-Sleep -Seconds 1
+        $sample = Read-Metrics
+        if ($null -eq $sample) { throw 'Preview metrics unavailable while capturing.' }
+        $samples += $sample
+    }
+    $process.Refresh()
+    $last = $samples[-1]
+    return [pscustomobject]@{
+        Processor = $Name
+        SampleCount = $samples.Count
+        AverageCaptureFps = [Math]::Round(($samples | Measure-Object CaptureFps -Average).Average, 2)
+        AverageProcessingFps = [Math]::Round(($samples | Measure-Object ProcessingFps -Average).Average, 2)
+        AveragePreviewFps = [Math]::Round(($samples | Measure-Object PreviewFps -Average).Average, 2)
+        AverageProcessingMs = [Math]::Round(($samples | Measure-Object ProcessingMs -Average).Average, 3)
+        AverageCallbackToPreviewMs = [Math]::Round(($samples | Measure-Object LatencyMs -Average).Average, 2)
+        DroppedDuringMeasurement = $last.Dropped - $before.Dropped
+        CpuPercent = [Math]::Round(100 * ($process.TotalProcessorTime.TotalSeconds - $cpuStart) / $measurement.Elapsed.TotalSeconds / [Environment]::ProcessorCount, 2)
+        WorkingSetMiB = [Math]::Round($process.WorkingSet64 / 1MB, 1)
+        LastMetrics = $last.Text
+    }
+}
+try {
+    Wait-Until {
+        $process.Refresh()
+        if ($process.MainWindowHandle -eq [IntPtr]::Zero) { return $false }
+        $script:window = [System.Windows.Automation.AutomationElement]::FromHandle($process.MainWindowHandle)
+        return $null -ne $script:window
+    } 'main window'
+    Wait-Until { (Find-Name 'Refresh').Current.IsEnabled } 'device discovery'
+    $result.DiscoveryStatus = (Find-Id 'CameraStatus').Current.Name
+    $result.Camera = Selected-Name 'Camera'
+    Invoke-Button 'Refresh'
+    Wait-Until { (Find-Name 'Refresh').Current.IsEnabled } 'refresh completion'
+    $result.RefreshResponsive = $true
+    if ($result.DiscoveryStatus -like 'No color camera*') {
+        if ((Find-Name 'Start Camera').Current.IsEnabled) { throw 'Start must be disabled without a camera.' }
+    }
+    elseif ($Capture) {
+        if ($ModeWidth -gt 0 -and $ModeHeight -gt 0) {
+            Select-Item 'Resolution and frame rate' {
+                param($name)
+                $name -match "^$ModeWidth\D+$ModeHeight\D" -and $name -match '(29[.]97|30([.]0+)?) FPS'
+            }
+        }
+        $result.Mode = Selected-Name 'Resolution and frame rate'
+        Invoke-Button 'Start Camera'
+        Wait-Until { (Find-Id 'CameraStatus').Current.Name -like 'Live *' } 'capture start'
+        Wait-Until { $m = Read-Metrics; $null -ne $m -and $m.PreviewFps -gt 0 } 'presented frames'
+        $names = @('Original')
+        if ($Effects) { $names += @('Horizontal Flip', 'Grayscale') }
+        if ($Ai) { $names += @('AI background removal', 'Original', 'AI background removal') }
+        if ($Rvm) { $names += @('RVM MobileNetV3', 'AI background removal', 'RVM MobileNetV3') }
+        if ($Acceleration) { $names += @('AI background removal (CPU)', 'AI background removal', 'RVM MobileNetV3 (CPU)', 'RVM MobileNetV3', 'Original', 'RVM MobileNetV3') }
+        foreach ($name in $names) { $result.EffectSamples += Measure-Effect $name }
+        Invoke-Button 'Stop / Cancel'
+        Wait-Until { (Find-Id 'CameraStatus').Current.Name -like 'Stopped*' } 'capture stop'
+        Invoke-Button 'Start Camera'
+        Wait-Until { (Find-Id 'CameraStatus').Current.Name -like 'Live *' } 'capture restart'
+        Wait-Until { $m = Read-Metrics; $null -ne $m -and $m.PreviewFps -gt 0 } 'fresh frames after restart'
+        $result.CaptureChecked = $true
+    }
+    $window.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close()
+    $result.CleanExit = $process.WaitForExit(15000) -and $process.ExitCode -eq 0
+    if (-not $result.CleanExit) { throw 'Application did not close cleanly within 15 seconds.' }
+    $logDirectory = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Veylo\Logs'
+    $log = Get-ChildItem -LiteralPath $logDirectory -Filter "*-$($process.Id).jsonl" | Select-Object -First 1
+    if ($null -ne $log) {
+        $events = Get-Content -LiteralPath $log.FullName | ForEach-Object { $_ | ConvertFrom-Json }
+        $result.CaptureStarts = @($events | Where-Object { $_.message -like 'Capture started:*' }).Count
+        if ($result.CaptureChecked -and $result.CaptureStarts -ne 2) { throw 'Effect changes unexpectedly restarted capture.' }
+        if (@($events | Where-Object { $_.level -eq 'Error' }).Count -gt 0) { throw 'Application logged errors during the smoke test.' }
+    }
+    $artifactDirectory = Join-Path $projectRoot '.local'
+    New-Item -ItemType Directory -Path $artifactDirectory -Force | Out-Null
+    $result | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $artifactDirectory 'smoke-result.json') -Encoding UTF8
+    $result | ConvertTo-Json -Depth 5
+}
+finally {
+    if (-not $process.HasExited -and $null -ne $window) {
+        $window.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close()
+        if (-not $process.WaitForExit(5000)) { Write-Warning "Test app remains running (PID $($process.Id)); close its window after inspecting the error." }
+    }
+    $process.Dispose()
+}

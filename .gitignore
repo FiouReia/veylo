@@ -1,0 +1,9 @@
+**/bin/
+**/obj/
+.vs/
+.local/
+TestResults/
+*.user
+*.suo
+models/*.onnx
+models/*.download

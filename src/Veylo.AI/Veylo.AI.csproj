@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Veylo.Core/Veylo.Core.csproj" />
+    <PackageReference Include="Microsoft.ML.OnnxRuntime.DirectML" Version="1.24.4" />
+    <PackageReference Include="Microsoft.AI.DirectML" Version="1.15.4" GeneratePathProperty="true" ExcludeAssets="build" />
+    <!-- Explicit content propagates through project references and publish; do not load the older OS DLL. -->
+    <None Include="$(PkgMicrosoft_AI_DirectML)/bin/x64-win/DirectML.dll" Link="DirectML.dll"
+      CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="../../models/human_segmentation_pphumanseg_2023mar.onnx" Link="Models/human_segmentation_pphumanseg_2023mar.onnx"
+      CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Condition="Exists('../../models/human_segmentation_pphumanseg_2023mar.onnx')" />
+    <None Include="../../models/PPHumanSeg.LICENSE.txt" Link="Models/PPHumanSeg.LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="../../models/rvm_mobilenetv3_fp32.onnx" Link="Models/rvm_mobilenetv3_fp32.onnx"
+      CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Condition="Exists('../../models/rvm_mobilenetv3_fp32.onnx')" />
+    <None Include="../../models/RVM.LICENSE.txt" Link="Models/RVM.LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

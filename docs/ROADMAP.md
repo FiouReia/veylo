@@ -1,0 +1,18 @@
+# Implementation roadmap
+
+The user authorized Milestone 4. This iteration completes measured DirectML inference acceleration and composition improvements, while retaining explicit CPU choices. Background-effect controls remain Milestone 5.
+
+| Milestone | Scope | Exit criteria | Status |
+| --- | --- | --- | --- |
+| 0 | Repository review, architecture, API decisions, risks | Architecture and ADR explain ownership, scheduling, dependencies and measurements | Documented |
+| 1 | Physical camera to preview | Builds/tests pass; camera selection, supported modes, start/stop/restart/close; results documented | Accepted by user; prior local evidence remains limited to Iriun software camera on Windows 10 |
+| 2 | Frame processing | Background worker; bounded input/output; live Original/Flip/Grayscale selection; timing, lifecycle tests and 1080p diagnostics | Complete in available environment: 30 tests; live 1080p Iriun switching/restart/close; synthetic approximately 30 FPS; physical-camera/Windows 11 evidence remains unavailable |
+| 3 | Pretrained ONNX background removal | Replaceable model; validated masks and inference measurements | Complete locally: 52 passing tests, selectable PP-HumanSeg and RVM MobileNetV3, real inference, person-image inspection and live model switching/restart/close. CPU 1080p baseline below 30 FPS; see MODEL.md and PERFORMANCE.md |
+| 4 | GPU optimization | Profile baseline and demonstrate measured improvement | Complete in available environment: verified DirectML node execution and recurrent GPU memory, measured CPU/GPU comparisons, 57 passing tests and live switching/restart/close; see GPU.md. RVM/end-to-end 30 FPS and full GPU texture pipeline remain unproven |
+| 5 | Background effects | Blur/color/image/video with temporal stability | Deferred |
+| 6 | Virtual camera sink | Supported Windows implementation tested with external consumers | Deferred |
+| 7 | Production hardening | Reconnect, settings, recovery, packaging and compatibility matrix | Deferred |
+
+Milestone 1 sequence: establish solution → implement ownership/session tests → Windows adapter → WPF controls and preview → build/test → run and measure → record unresolved hardware/environment limits. No later milestone begins with fundamental failures in the current slice.
+
+See [historical Milestone 1 validation](VALIDATION.md), the [Milestone 2 execution plan](plans/milestone-2.md), and [processing performance](PERFORMANCE.md). Local physical-camera/Windows 11 verification is not claimed; synthetic pipeline capacity and actual software-camera rates are reported separately.
