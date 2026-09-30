@@ -23,19 +23,21 @@ public partial class App : System.Windows.Application
                 operation => Dispatcher.InvokeAsync(operation).Task.Unwrap(),
                 provider.GetRequiredService<ILogger<WindowsCameraSource>>()));
             services.AddSingleton<CameraSession>();
+            services.AddSingleton<BackgroundState>();
+            services.AddSingleton<BackgroundControls>();
             services.AddSingleton(provider => new InferenceSettings(InferenceBackend.Automatic,
                 FallbackReporter: error => provider.GetRequiredService<ILogger<App>>().LogWarning(error, "DirectML initialization failed; using CPU")));
             services.AddSingleton(provider => new BackgroundRemovalProcessor(new PPHumanSegModel(
-                Path.Combine(AppContext.BaseDirectory, "Models", PPHumanSegModel.FileName), provider.GetRequiredService<InferenceSettings>())));
+                Path.Combine(AppContext.BaseDirectory, "Models", PPHumanSegModel.FileName), provider.GetRequiredService<InferenceSettings>()), backgrounds: provider.GetRequiredService<BackgroundState>()));
             services.AddSingleton<IReadOnlyList<IVideoProcessor>>(provider =>
                 [.. VideoProcessors.All, provider.GetRequiredService<BackgroundRemovalProcessor>(), provider.GetRequiredService<RvmProcessor>(),
                     .. provider.GetServices<IVideoProcessor>()]);
             services.AddSingleton(provider => new RvmProcessor(new RvmModel(
-                Path.Combine(AppContext.BaseDirectory, "Models", RvmModel.FileName), provider.GetRequiredService<InferenceSettings>())));
-            services.AddSingleton<IVideoProcessor>(_ => new BackgroundRemovalProcessor(new PPHumanSegModel(
-                Path.Combine(AppContext.BaseDirectory, "Models", PPHumanSegModel.FileName)), "AI background removal (CPU)"));
-            services.AddSingleton<IVideoProcessor>(_ => new RvmProcessor(new RvmModel(
-                Path.Combine(AppContext.BaseDirectory, "Models", RvmModel.FileName)), "RVM MobileNetV3 (CPU)"));
+                Path.Combine(AppContext.BaseDirectory, "Models", RvmModel.FileName), provider.GetRequiredService<InferenceSettings>()), backgrounds: provider.GetRequiredService<BackgroundState>()));
+            services.AddSingleton<IVideoProcessor>(provider => new BackgroundRemovalProcessor(new PPHumanSegModel(
+                Path.Combine(AppContext.BaseDirectory, "Models", PPHumanSegModel.FileName)), "AI background removal (CPU)", provider.GetRequiredService<BackgroundState>()));
+            services.AddSingleton<IVideoProcessor>(provider => new RvmProcessor(new RvmModel(
+                Path.Combine(AppContext.BaseDirectory, "Models", RvmModel.FileName)), "RVM MobileNetV3 (CPU)", provider.GetRequiredService<BackgroundState>()));
             services.AddSingleton<PreviewRenderer>();
             services.AddSingleton<MainViewModel>();
             services.AddSingleton<MainWindow>();

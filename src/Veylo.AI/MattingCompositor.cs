@@ -13,7 +13,7 @@ public sealed class MattingCompositor
     private int _sourceWidth, _targetWidth;
 
     public void Compose(VideoFrame frame, ReadOnlySpan<float> foreground, ReadOnlySpan<float> alpha,
-        int width, int height, CancellationToken token = default)
+        int width, int height, CancellationToken token = default, BackgroundSurface background = default)
     {
         var count = checked(width * height);
         if (width < 1 || height < 1 || alpha.Length != count || foreground.Length != checked(3 * count))
@@ -25,7 +25,8 @@ public sealed class MattingCompositor
             var a = Probability(alpha[i]);
             var color = new Vector4(Probability(foreground[2 * count + i]), Probability(foreground[count + i]),
                 Probability(foreground[i]), 1);
-            _composed[i] = color * (255 * a) + new Vector4(32 * (1 - a));
+            _composed[i] = color * (255 * a);
+            _composed[i].W = a;
         }
         if (_sourceWidth != width || _targetWidth != frame.Width)
         {
@@ -58,7 +59,7 @@ public sealed class MattingCompositor
             for (var x = 0; x < frame.Width; x++)
             {
                 var value = _row0[x] * (1 - fy) + _row1[x] * fy;
-                pixels[y * frame.Width + x] = BgraPacking.Pack(value);
+                pixels[y * frame.Width + x] = BgraPacking.Pack(value + background.At(y * frame.Width + x) * (1 - value.W));
             }
         }
     }

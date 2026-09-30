@@ -4,6 +4,9 @@ param(
     [switch]$Ai,
     [switch]$Rvm,
     [switch]$Acceleration,
+    [switch]$Backgrounds,
+    [string]$ImageBackground = '',
+    [string]$VideoBackground = '',
     [ValidateRange(1, 300)][int]$DurationSeconds = 30,
     [ValidateRange(0, 8192)][int]$ModeWidth = 0,
     [ValidateRange(0, 8192)][int]$ModeHeight = 0
@@ -11,6 +14,28 @@ param(
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient
 Add-Type -AssemblyName UIAutomationTypes
+Add-Type @'
+using System;
+using System.Text;
+using System.Runtime.InteropServices;
+public static class VeyloFileDialog {
+    public delegate bool Callback(IntPtr handle, IntPtr state);
+    [DllImport("user32.dll")] public static extern bool EnumChildWindows(IntPtr parent, Callback callback, IntPtr state);
+    [DllImport("user32.dll")] public static extern int GetDlgCtrlID(IntPtr handle);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetClassName(IntPtr handle, StringBuilder text, int length);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr SendMessage(IntPtr handle, uint message, IntPtr wparam, string text);
+    [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr handle, uint message, IntPtr wparam, IntPtr lparam);
+    public static IntPtr FileNameEdit(IntPtr dialog) {
+        IntPtr result = IntPtr.Zero;
+        EnumChildWindows(dialog, (h, s) => {
+            var name = new StringBuilder(64); GetClassName(h, name, 64);
+            if (GetDlgCtrlID(h) == 1148 && name.ToString() == "Edit") result = h;
+            return true;
+        }, IntPtr.Zero);
+        return result;
+    }
+}
+'@
 $projectRoot = Split-Path -Parent $PSScriptRoot
 $executable = Join-Path $projectRoot 'src\Veylo.App\bin\Release\net10.0-windows10.0.19041.0\Veylo.App.exe'
 if (-not (Test-Path -LiteralPath $executable)) { throw 'Build Release first: dotnet build Veylo.sln -c Release' }
@@ -65,6 +90,24 @@ function Read-Metrics {
     $pattern = '(?s)Capture: ([0-9.]+) FPS\s+Processing: ([0-9.]+) FPS\s+Preview: ([0-9.]+) FPS\s+Processing time: ([0-9.]+) ms\s+Callback.*?preview: ([0-9.]+) ms\s+Dropped: ([0-9]+)'
     if ($text -notmatch $pattern) { return $null }
     return [pscustomobject]@{ CaptureFps = [double]$Matches[1]; ProcessingFps = [double]$Matches[2]; PreviewFps = [double]$Matches[3]; ProcessingMs = [double]$Matches[4]; LatencyMs = [double]$Matches[5]; Dropped = [long]$Matches[6]; Text = $text }
+}
+function Choose-BackgroundFile([string]$Button, [string]$Path) {
+    if (!(Test-Path -LiteralPath $Path)) { throw "Missing background fixture: $Path" }
+    Invoke-Button $Button
+    $script:fileDialog = $null
+    Wait-Until {
+        $condition = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ClassNameProperty, '#32770')
+        $script:fileDialog = $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $condition)
+        return $null -ne $script:fileDialog
+    } 'file dialog'
+    $script:fileNameHandle = [IntPtr]::Zero
+    Wait-Until {
+        $script:fileNameHandle = [VeyloFileDialog]::FileNameEdit([IntPtr]$fileDialog.Current.NativeWindowHandle)
+        return $script:fileNameHandle -ne [IntPtr]::Zero
+    } 'file name input'
+    [void][VeyloFileDialog]::SendMessage($fileNameHandle, 12, [IntPtr]::Zero, [IO.Path]::GetFullPath($Path))
+    [void][VeyloFileDialog]::PostMessage([IntPtr]$fileDialog.Current.NativeWindowHandle, 273, [IntPtr]1, [IntPtr]::Zero)
+    Wait-Until { (Find-Id 'BackgroundStatus').Current.Name -like 'Selected *' -or (Find-Id 'BackgroundStatus').Current.Name -like 'Video looping*' } 'background loaded'
 }
 function Measure-Effect([string]$Name) {
     Select-Item 'Processing' { param($itemName) $itemName -eq $Name }
@@ -131,6 +174,22 @@ try {
         if ($Rvm) { $names += @('RVM MobileNetV3', 'AI background removal', 'RVM MobileNetV3') }
         if ($Acceleration) { $names += @('AI background removal (CPU)', 'AI background removal', 'RVM MobileNetV3 (CPU)', 'RVM MobileNetV3', 'Original', 'RVM MobileNetV3') }
         foreach ($name in $names) { $result.EffectSamples += Measure-Effect $name }
+        if ($Backgrounds) {
+            foreach ($model in @('AI background removal', 'RVM MobileNetV3')) {
+                foreach ($background in @('Solid', 'Blur', 'Image', 'Video')) {
+                    if ($background -eq 'Image') { Choose-BackgroundFile 'Choose image' $ImageBackground }
+                    if ($background -eq 'Video') { Choose-BackgroundFile 'Choose video' $VideoBackground }
+                    Select-Item 'Background' { param($itemName) $itemName -eq $background }
+                    $sample = Measure-Effect $model
+                    $sample | Add-Member -NotePropertyName Background -NotePropertyValue $background
+                    if ($sample.AveragePreviewFps -le 0) { throw 'Background effect stopped preview.' }
+                    $result.EffectSamples += $sample
+                }
+            }
+            # Leave Video selected while disabling/re-enabling AI processing.
+            $result.EffectSamples += Measure-Effect 'Original'
+            $result.EffectSamples += Measure-Effect 'RVM MobileNetV3'
+        }
         Invoke-Button 'Stop / Cancel'
         Wait-Until { (Find-Id 'CameraStatus').Current.Name -like 'Stopped*' } 'capture stop'
         Invoke-Button 'Start Camera'
@@ -156,6 +215,12 @@ try {
 }
 finally {
     if (-not $process.HasExited -and $null -ne $window) {
+        # A failed file-picker check must not leave a modal dialog blocking app shutdown.
+        $dialogCondition = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ClassNameProperty, '#32770')
+        $dialogs = $window.FindAll([System.Windows.Automation.TreeScope]::Descendants, $dialogCondition)
+        foreach ($dialog in $dialogs) {
+            try { $dialog.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close() } catch { }
+        }
         $window.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close()
         if (-not $process.WaitForExit(5000)) { Write-Warning "Test app remains running (PID $($process.Id)); close its window after inspecting the error." }
     }

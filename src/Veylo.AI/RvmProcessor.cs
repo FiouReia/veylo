@@ -4,8 +4,9 @@ using Veylo.Core;
 namespace Veylo.AI;
 
 /// <summary>Owns RVM state and uses native alpha without segmentation thresholding.</summary>
-public sealed class RvmProcessor(RvmModel model, string name = "RVM MobileNetV3") : IVideoProcessor, IProcessorDiagnostics, IDisposable
+public sealed class RvmProcessor(RvmModel model, string name = "RVM MobileNetV3", BackgroundState? backgrounds = null) : IVideoProcessor, IProcessorDiagnostics, IDisposable
 {
+    private readonly BackgroundRenderer _backgroundRenderer = new();
     private readonly MattingCompositor _compositor = new();
     private readonly object _metrics = new();
     private bool _initialized;
@@ -21,6 +22,7 @@ public sealed class RvmProcessor(RvmModel model, string name = "RVM MobileNetV3"
     }
     public void Process(VideoFrame frame, CancellationToken token)
     {
+        var selection = backgrounds?.Current ?? new BackgroundSelection();
         if (!_initialized)
         {
             lock (_metrics) _status = "Loading RVM MobileNetV3";
@@ -31,7 +33,7 @@ public sealed class RvmProcessor(RvmModel model, string name = "RVM MobileNetV3"
         }
         var timing = model.Predict(frame, token);
         var predicted = Stopwatch.GetTimestamp();
-        _compositor.Compose(frame, model.Foreground, model.Alpha, model.Width, model.Height, token);
+        _compositor.Compose(frame, model.Foreground, model.Alpha, model.Width, model.Height, token, _backgroundRenderer.Render(frame, selection, token));
         var composition = Stopwatch.GetElapsedTime(predicted).TotalMilliseconds;
         lock (_metrics)
         {

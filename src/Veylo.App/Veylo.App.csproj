@@ -14,4 +14,8 @@
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.0" />
     <PackageReference Include="Microsoft.Extensions.Logging" Version="10.0.0" />
   </ItemGroup>
+  <ItemGroup>
+    <Content Include="../../.local/ffmpeg/ffmpeg.exe;../../.local/ffmpeg/LICENSE;../../.local/ffmpeg/README.txt"
+             Condition="Exists('../../.local/ffmpeg/ffmpeg.exe')" Link="FFmpeg/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

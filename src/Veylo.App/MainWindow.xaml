@@ -28,9 +28,24 @@
     SelectedItem="{Binding SelectedProcessor}" DisplayMemberPath="Name" IsEnabled="{Binding CanSelectProcessor}"
     MinHeight="30" Margin="0,8,0,0" AutomationProperties.Name="Processing"/>
   </Grid>
-  <StackPanel Grid.Row="3" Orientation="Horizontal" Margin="0,14,0,0">
+  <StackPanel Grid.Row="3" Margin="0,10,0,0">
+   <StackPanel DataContext="{Binding Backgrounds}">
+    <WrapPanel>
+     <Label Content="Background:"/>
+     <ComboBox ItemsSource="{Binding Kinds}" SelectedItem="{Binding Kind}" Width="90" MinHeight="28" AutomationProperties.Name="Background"/>
+     <TextBox Text="{Binding ColorText, UpdateSourceTrigger=PropertyChanged}" Width="80" Margin="8,0,0,0" VerticalContentAlignment="Center" AutomationProperties.Name="Background color"/>
+     <Button Content="Apply color" Command="{Binding ColorCommand}" Margin="4,0,8,0" Padding="6,3"/>
+     <Label Content="Blur:"/>
+     <Slider Value="{Binding BlurRadius}" Minimum="1" Maximum="20" TickFrequency="1" IsSnapToTickEnabled="True" Width="100" VerticalAlignment="Center" AutomationProperties.Name="Blur strength"/>
+     <Button Content="Choose image" Command="{Binding ImageCommand}" Margin="8,0,4,0" Padding="6,3"/>
+     <Button Content="Choose video" Command="{Binding VideoCommand}" Padding="6,3"/>
+    </WrapPanel>
+    <TextBlock Text="{Binding Status}" TextWrapping="Wrap" Margin="0,5,0,5" AutomationProperties.AutomationId="BackgroundStatus"/>
+   </StackPanel>
+   <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
    <Button Content="Start Camera" Command="{Binding StartCommand}" Padding="20,8" MinWidth="140"/>
    <Button Content="Stop / Cancel" Command="{Binding StopCommand}" Padding="20,8" Margin="10,0,0,0" MinWidth="140"/>
+   </StackPanel>
   </StackPanel>
   <TextBlock Grid.Row="4" Text="{Binding Metrics}" Margin="0,14,0,0" TextWrapping="Wrap" AutomationProperties.AutomationId="CameraMetrics"/>
   <TextBlock Grid.Row="5" Text="{Binding Status}" Margin="0,10,0,0" TextWrapping="Wrap" AutomationProperties.AutomationId="CameraStatus"/>

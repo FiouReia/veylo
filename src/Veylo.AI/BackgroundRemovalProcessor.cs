@@ -6,10 +6,11 @@ using Veylo.Core;
 namespace Veylo.AI;
 
 /// <summary>Owns its model; dispose only after the processing worker has joined.</summary>
-public sealed class BackgroundRemovalProcessor(IBackgroundRemovalModel model, string name = "AI background removal") : IVideoProcessor, IProcessorDiagnostics, IDisposable
+public sealed class BackgroundRemovalProcessor(IBackgroundRemovalModel model, string name = "AI background removal", BackgroundState? backgrounds = null) : IVideoProcessor, IProcessorDiagnostics, IDisposable
 {
     private readonly float[] _mask = new float[checked(model.Width * model.Height)];
     private readonly float[] _history = new float[checked(model.Width * model.Height)];
+    private readonly BackgroundRenderer _backgroundRenderer = new();
     private readonly object _metrics = new();
     private bool _hasHistory;
     private bool _initialized;
@@ -33,6 +34,7 @@ public sealed class BackgroundRemovalProcessor(IBackgroundRemovalModel model, st
 
     public void Process(VideoFrame frame, CancellationToken cancellationToken)
     {
+        var selection = backgrounds?.Current ?? new BackgroundSelection();
         if (!_initialized)
         {
             lock (_metrics) _status = "Loading PP-HumanSeg";
@@ -70,6 +72,7 @@ public sealed class BackgroundRemovalProcessor(IBackgroundRemovalModel model, st
         }
         _hasHistory = true; _lastTimestamp = frame.ArrivalTimestamp;
         var refined = Stopwatch.GetTimestamp();
+        var background = _backgroundRenderer.Render(frame, selection, cancellationToken);
         var pixels = MemoryMarshal.Cast<byte, uint>(frame.Buffer.AsSpan(0, frame.Length));
         for (var y = 0; y < frame.Height; y++)
         {
@@ -86,7 +89,8 @@ public sealed class BackgroundRemovalProcessor(IBackgroundRemovalModel model, st
                 var offset = y * frame.Width + x;
                 var pixel = pixels[offset];
                 var color = new Vector4(pixel & 255, (pixel >> 8) & 255, (pixel >> 16) & 255, 255);
-                pixels[offset] = BgraPacking.Pack(new Vector4(32) + (color - new Vector4(32)) * alpha);
+                var backdrop = background.At(offset);
+                pixels[offset] = BgraPacking.Pack(backdrop + (color - backdrop) * alpha);
             }
         }
         var finished = Stopwatch.GetTimestamp();

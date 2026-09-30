@@ -1,6 +1,6 @@
 # Implementation roadmap
 
-The user authorized Milestone 4. This iteration completes measured DirectML inference acceleration and composition improvements, while retaining explicit CPU choices. Background-effect controls remain Milestone 5.
+The user authorized Milestone 5. This iteration adds background effects while retaining both models and automatic DirectML/explicit CPU choices. Virtual-camera output remains Milestone 6.
 
 | Milestone | Scope | Exit criteria | Status |
 | --- | --- | --- | --- |
@@ -9,7 +9,7 @@ The user authorized Milestone 4. This iteration completes measured DirectML infe
 | 2 | Frame processing | Background worker; bounded input/output; live Original/Flip/Grayscale selection; timing, lifecycle tests and 1080p diagnostics | Complete in available environment: 30 tests; live 1080p Iriun switching/restart/close; synthetic approximately 30 FPS; physical-camera/Windows 11 evidence remains unavailable |
 | 3 | Pretrained ONNX background removal | Replaceable model; validated masks and inference measurements | Complete locally: 52 passing tests, selectable PP-HumanSeg and RVM MobileNetV3, real inference, person-image inspection and live model switching/restart/close. CPU 1080p baseline below 30 FPS; see MODEL.md and PERFORMANCE.md |
 | 4 | GPU optimization | Profile baseline and demonstrate measured improvement | Complete in available environment: verified DirectML node execution and recurrent GPU memory, measured CPU/GPU comparisons, 57 passing tests and live switching/restart/close; see GPU.md. RVM/end-to-end 30 FPS and full GPU texture pipeline remain unproven |
-| 5 | Background effects | Blur/color/image/video with temporal stability | Deferred |
+| 5 | Background effects | Blur/color/image/video with temporal stability | Complete in available environment: 69 tests, all four effects with both models, video loop/cancellation, live selection and stop/restart/close. Approximately 14 FPS AI preview on the Iriun source; see BACKGROUNDS.md and PERFORMANCE.md. Physical-camera/Windows 11 quality remains unverified |
 | 6 | Virtual camera sink | Supported Windows implementation tested with external consumers | Deferred |
 | 7 | Production hardening | Reconnect, settings, recovery, packaging and compatibility matrix | Deferred |
 

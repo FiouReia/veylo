@@ -1,5 +1,30 @@
 # Processing and AI performance baselines
 
+## Milestone 5: background effects (2026-09-30)
+
+Final live validation used the i3-10100F / Quadro RTX 4000 machine, Windows 10 build 19045, DirectML and Iriun Webcam at advertised 1920×1080 / 29.97 FPS. Actual capture was approximately 14 FPS. Each row is three one-second samples after three seconds of settling; these are short local observations, not a soak or 30 FPS acceptance result.
+
+| Model | Background | Processing ms | Preview FPS | Callback-to-preview ms |
+| --- | --- | ---: | ---: | ---: |
+| PP-HumanSeg | Solid | 25.42 | 14.37 | 49.30 |
+| PP-HumanSeg | Blur | 31.84 | 14.53 | 61.60 |
+| PP-HumanSeg | Image | 24.15 | 14.53 | 46.70 |
+| PP-HumanSeg | Video | 29.24 | 13.90 | 56.23 |
+| RVM MobileNetV3 | Solid | 37.76 | 14.63 | 67.33 |
+| RVM MobileNetV3 | Blur | 45.97 | 14.23 | 80.20 |
+| RVM MobileNetV3 | Image | 37.82 | 14.33 | 66.00 |
+| RVM MobileNetV3 | Video | 43.33 | 14.47 | 77.80 |
+
+Video used a generated one-second test pattern, looped silently at 640×360 / 15 FPS. The image was a generated blue PNG. No camera frames were saved. Background preparation is included in Composite timing. RVM now interpolates alpha and adds the full-resolution background per output pixel; earlier fixed-dark compositor timings are historical and not directly equivalent.
+
+The initial direct four-sample resize measured PP blur at 75.69 ms and RVM blur at 94.26 ms. Caching horizontal weights and two resized rows substantially reduced that overhead. Images additionally cache the resized result by source version and output dimensions. Blur and changing video still require CPU resizing; this is not a GPU composition pipeline.
+
+All eight combinations maintained live preview. The same run switched RVM → Original → RVM with Video still selected, then stopped/restarted capture and closed. Logs reported exactly two capture starts, no errors, and clean exit. A separate process check found no remaining Veylo or FFmpeg processes. Original preview in this run was about 8 FPS despite approximately 14 FPS capture; WPF submission cadence is distinct from processing throughput. Small differences between capture/processing/preview sample rates reflect interval boundaries.
+
+Release build: zero warnings/errors. Tests: 69 passed (61 Core/AI, 8 Windows), none skipped. New coverage includes solid/soft alpha, full-resolution background detail, scalar-reference center cropping at changing aspect ratios, blur behavior/cancellation, model retention, corrupt images, missing decoder/media, moving/looping video, cancellation before first frame and file release. Physical-camera hair/motion quality, Windows 11, longer soaks and end-to-end 30 FPS remain unverified.
+
+Reproduce with the [background setup and test instructions](BACKGROUNDS.md). Local evidence is `.local/milestone-5-smoke.json`; generated media and decoder assets remain ignored. App CPU/working-set counters in smoke output exclude the FFmpeg child process.
+
 ## Milestone 4: DirectML and composition improvements (2026-09-30)
 
 See [GPU.md](GPU.md) for hardware, provider configuration, output-equivalence checks, actual GPU memory placement and reproducible benchmark commands. The runtime is now ONNX Runtime DirectML 1.24.4 with DirectML 1.15.4, including CPU execution. Earlier sections below retain historical runtime/baseline measurements.

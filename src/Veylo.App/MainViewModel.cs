@@ -29,6 +29,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public string Metrics { get => _metrics; private set { _metrics = value; Changed(); } }
     public bool CanSelect => !_busy && !_stopping && !_session.IsRunning && !_closing;
     public bool CanSelectProcessor => !_closing;
+    public BackgroundControls Backgrounds { get; }
     public IReadOnlyList<IVideoProcessor> Processors { get; }
     public IVideoProcessor SelectedProcessor
     {
@@ -37,6 +38,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         {
             if (value is null || _closing || ReferenceEquals(value, _session.Processor)) return;
             _session.SelectProcessor(value);
+            UpdateBackgroundActivity();
             Changed();
         }
     }
@@ -62,8 +64,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public AsyncCommand StopCommand { get; }
 
     public MainViewModel(CameraSession session, PreviewRenderer renderer, ILogger<MainViewModel> logger,
-        IReadOnlyList<IVideoProcessor>? processors = null)
+        IReadOnlyList<IVideoProcessor>? processors = null, BackgroundControls? backgrounds = null)
     {
+        Backgrounds = backgrounds ?? new BackgroundControls(new BackgroundState());
         Processors = processors ?? VideoProcessors.All;
         _session = session;
         _renderer = renderer;
@@ -141,6 +144,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         }
         Status = $"Live · {SelectedMode.DisplayName}";
         _samples = 0;
+        UpdateBackgroundActivity();
     }
 
     public async Task StopAsync()
@@ -153,6 +157,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
             await _pending;
             Status = "Stopping camera…";
             ClearPreview();
+            await Backgrounds.StopAsync();
             await _session.StopAsync();
             Status = "Stopped. The camera is released.";
         }
@@ -178,8 +183,12 @@ public sealed class MainViewModel : INotifyPropertyChanged
         ShowError(error);
     }
 
+    private void UpdateBackgroundActivity() => Backgrounds.SetActive(_session.IsRunning && SelectedProcessor is Veylo.AI.BackgroundRemovalProcessor or Veylo.AI.RvmProcessor);
+
     private void OnMetrics(object? sender, EventArgs args)
     {
+        UpdateBackgroundActivity();
+        Backgrounds.Poll();
         if (_session.SampleMetrics() is { } metrics)
         {
             Metrics = $"Capture: {metrics.CaptureFps:0.0} FPS   Processing: {metrics.ProcessingFps:0.0} FPS   Preview: {metrics.PreviewFps:0.0} FPS\n" +
@@ -223,6 +232,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         NotifyCommands();
         await _pending;
         ClearPreview();
+        await Backgrounds.DisposeAsync();
         await _session.DisposeAsync();
     }
 
