@@ -81,6 +81,10 @@ Capture FPS counts frames delivered into the pipeline. Processing FPS counts suc
 
 ## Risks and limits
 
+Milestone 7 adds `CameraReconnect` above the existing serialized session: capture failures are distinguished from processing failures, and the UI retries only the explicitly started device/mode with five cancellable backoff attempts. A one-second metrics observation detects ten seconds with no delivered frames. It releases the pipeline before recovery and never re-enables virtual output. Native driver hangs remain cooperative-cancellation limits.
+
+`SettingsStore` uses versioned JSON and flushed temporary-file replacement. UI preferences are sampled once per second and on close; no persistence occurs on frame workers. `RunState` holds an exclusive profile lock with an unclean-exit marker. Startup never begins capture; an unclean marker also selects Original. Fatal exceptions are logged without suppressing process termination. Logs retain ten prior runs plus the current bounded file. Packaging installs versioned folders and activates a completed install with a Start menu shortcut; no updater service is introduced. See [hardening and compatibility](HARDENING.md).
+
 - Drivers vary in advertised color stream modes and BGRA conversion support; enumerate actual rational FPS and subtype combinations and surface negotiation errors.
 - Exclusive camera control enables format selection but can conflict with other camera applications. Windows privacy settings can deny access.
 - Native calls depend on driver cooperation; cancellation cannot guarantee interruption of a hung driver. Do not abandon an in-flight initialization and dispose underneath it.

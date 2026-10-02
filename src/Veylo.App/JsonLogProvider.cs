@@ -16,6 +16,14 @@ public sealed class JsonLogProvider : ILoggerProvider
     public JsonLogProvider(string directory)
     {
         Directory.CreateDirectory(directory);
+        // Keep at most ten completed session logs plus this run. Locked logs are left alone.
+        foreach (var old in new DirectoryInfo(directory).GetFiles("veylo-*.jsonl")
+            .OrderByDescending(file => file.LastWriteTimeUtc).Skip(10))
+        {
+            try { old.Delete(); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
         var path = Path.Combine(directory, $"veylo-{DateTime.UtcNow:yyyyMMdd-HHmmss}-{Environment.ProcessId}.jsonl");
         _writer = new StreamWriter(new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read)) { AutoFlush = true };
     }

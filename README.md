@@ -4,13 +4,13 @@
 
 Veylo is a Windows desktop app for live AI background removal and video matting, with GPU acceleration and a real-time preview. It supports selectable backgrounds and OBS-compatible virtual-camera output.
 
-Milestones 0–6 implement **camera → bounded processing → accelerated AI person segmentation/matting → blur/color/image/video composition → live preview**. Original, Horizontal Flip and Grayscale remain selectable. Processed frames can also be sent to **Veylo Camera** for compatible desktop consumers.
+Milestones 0–7 implement **camera → bounded processing → accelerated AI person segmentation/matting → blur/color/image/video composition → live preview**. Original, Horizontal Flip and Grayscale remain selectable. Processed frames can also be sent to **Veylo Camera** for compatible desktop consumers.
 
 The UI supports camera/mode selection, live processor switching, start/stop/restart, asynchronous shutdown and structured logs. **RVM MobileNetV3** is now a second selectable AI model; **AI background removal** remains PP-HumanSeg. Metrics show capture/processing/preview FPS, dropped frames, queue depths, callback-to-preview latency and AI stage times. Veylo does not save camera frames or send them over the network; enabled virtual output shares processed frames with local camera consumers.
 
 ## Current status
 
-Milestone 6 adds independent, bounded virtual-camera output with explicit start/stop controls and failure isolation. Both AI models, all four backgrounds, DirectML and explicit CPU choices remain available. Release builds with zero warnings/errors; 80 automated tests pass. FFmpeg and Chrome received the real virtual-camera test pattern; live capture/output switching and cleanup passed. Provider traces verify actual GPU execution and image diagnostics compare CPU/GPU output. Live switching, stop/restart and close passed on Windows 10 with an Iriun software camera; physical-camera/Windows 11 acceptance remains outstanding.
+Milestone 7 adds saved preferences, bounded camera reconnect, safe startup after a crash, diagnostic collection and versioned per-user installation. See [reliability and installation](docs/HARDENING.md). Virtual-camera output retains explicit start/stop controls and failure isolation. Both AI models, all four backgrounds, DirectML and explicit CPU choices remain available. Release builds with zero warnings/errors; 92 automated tests pass. FFmpeg and Chrome received the real virtual-camera test pattern; live capture/output switching and cleanup passed. Provider traces verify actual GPU execution and image diagnostics compare CPU/GPU output. Live switching, stop/restart and close passed on Windows 10 with an Iriun software camera; physical-camera/Windows 11 acceptance remains outstanding.
 
 The Milestone 4 baseline on the available Quadro RTX 4000 measured **18.73 ms/frame for PP-HumanSeg** and **66.58 ms/frame for RVM** with DirectML, versus 26.89 and 159.52 ms on the same runtime's CPU path. Live RVM measured about 31 ms processing and 14.4 FPS preview, limited by the source's delivered rate. The different static/live results are reported separately; end-to-end 30 FPS is not established. See [acceleration details](docs/GPU.md), [measurements](docs/PERFORMANCE.md) and [model setup](docs/MODEL.md).
 
@@ -57,13 +57,13 @@ The virtual-camera component is already verified on Windows 10 with FFmpeg Direc
 
 ## Diagnostics and troubleshooting
 
-JSONL logs are in `%LOCALAPPDATA%\Veylo\Logs`. Each run is capped at approximately 10 MiB before falling back to debug output; old files need manual removal. No image contents are logged. AI stage metrics are sampled once per second and logged every five samples.
+JSONL logs are in `%LOCALAPPDATA%\Veylo\Logs`. Each run is capped at approximately 10 MiB before falling back to debug output; startup retains ten prior logs plus the current run. No image contents are logged. AI stage metrics are sampled once per second and logged every five samples.
 
 - No camera: connect one and select **Refresh**. Software cameras can also appear.
 - Access denied: enable camera access for desktop apps in Windows Settings.
 - Busy camera: close competing camera apps; format selection requests exclusive control.
 - Unsupported mode/conversion failure: choose another mode or **Reload modes**.
-- Disconnect: reconnect and refresh manually; automatic reconnect is deferred.
+- Disconnect: Veylo retries the same camera and mode up to five times; Stop / Cancel ends recovery. Virtual output stays off after recovery.
 - Missing/corrupt model: run `scripts/Setup-Model.ps1` for PP-HumanSeg or `scripts/Setup-RvmModel.ps1` for RVM, rebuild and relaunch. Original preview does not require a model.
 - Processor failure: the session stops with an error. Select Original and start again.
 - DirectML execution/device failure: select a **(CPU)** entry and restart capture. Relaunch before retrying GPU processing. Initialization fallback is automatic and logged.
@@ -101,6 +101,6 @@ The synthetic benchmark measures the original three processors and stale-frame d
 
 See [architecture](docs/ARCHITECTURE.md), [model setup/contract](docs/MODEL.md), [capture ADR](docs/adr/001-native-capture-and-cpu-preview.md), [roadmap](docs/ROADMAP.md) and [historical Milestone 1 validation](docs/VALIDATION.md).
 
-Core owns the bounded pipeline and sessions. The Windows adapter captures; the AI adapter owns ONNX tensors/session; WPF renders. CPU BGRA copies, CPU composition and WPF upload are deliberate baseline debt. Native initialization/driver hangs can delay cooperative shutdown. No watchdog, packaging or automatic reconnect is implemented.
+Core owns the bounded pipeline and sessions. The Windows adapter captures; the AI adapter owns ONNX tensors/session; WPF renders. CPU BGRA copies, CPU composition and WPF upload are deliberate baseline debt. Native initialization/driver hangs can delay cooperative shutdown. A ten-second capture watchdog, bounded reconnect, settings, crash detection and versioned packaging are implemented; native hangs still require manual intervention.
 
-The next milestone is **Milestone 7: production hardening**. Further RVM graph optimization and a shared GPU texture path remain performance work; capture/preprocessing/composition/WPF are not yet an end-to-end GPU pipeline. A native Windows 11 camera adapter, recording and production hardening remain future work.
+**Milestone 7: production hardening** is implemented with local validation; see the [compatibility matrix and install/update instructions](docs/HARDENING.md). Further RVM graph optimization and a shared GPU texture path remain performance work; capture/preprocessing/composition/WPF are not yet an end-to-end GPU pipeline. A native Windows 11 camera adapter, recording, release signing and wider hardware/consumer validation remain future work.

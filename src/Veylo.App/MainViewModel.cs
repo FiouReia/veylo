@@ -18,6 +18,13 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private CancellationTokenSource? _operationCancellation;
     private Task _pending = Task.CompletedTask;
     private bool _busy, _closing, _rendering, _stopping;
+    private readonly SettingsStore? _settingsStore;
+    private UserSettings _saved = new();
+    private UserSettings? _lastSaved;
+    private bool _initialized;
+    private long _lastCaptured, _lastCaptureChange;
+    public string StartupNotice { get; private set; } = "";
+    public bool AutoReconnect { get; set; } = true;
     private CameraDevice? _selectedCamera;
     private CameraMode? _selectedMode;
     private string _status = "Discovering cameras…";
@@ -74,7 +81,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public AsyncCommand StopCommand { get; }
 
     public MainViewModel(CameraSession session, PreviewRenderer renderer, ILogger<MainViewModel> logger,
-        IReadOnlyList<IVideoProcessor>? processors = null, BackgroundControls? backgrounds = null, VideoOutput? output = null)
+        IReadOnlyList<IVideoProcessor>? processors = null, BackgroundControls? backgrounds = null, VideoOutput? output = null,
+        SettingsStore? settingsStore = null, RunState? runState = null)
     {
         Backgrounds = backgrounds ?? new BackgroundControls(new BackgroundState());
         Processors = processors ?? VideoProcessors.All;
@@ -82,6 +90,16 @@ public sealed class MainViewModel : INotifyPropertyChanged
         _renderer = renderer;
         _logger = logger;
         _output = output ?? new VideoOutput();
+        _settingsStore = settingsStore;
+        _saved = settingsStore?.Load() ?? new();
+        AutoReconnect = _saved.AutoReconnect;
+        if (runState?.PreviousRunUnclean == true)
+        {
+            StartupNotice = "The previous run ended unexpectedly. Capture is off and Original processing is selected. Choose a processor and Start Camera when ready.";
+        }
+        else if (Processors.FirstOrDefault(item => item.Name == _saved.Processor) is { } processor)
+            _session.SelectProcessor(processor);
+        if (settingsStore?.Warning is { } warning) StartupNotice += " " + warning;
         StartVirtualCommand = new(StartVirtualAsync, () => !_closing && !_busy && !_stopping && !_outputBusy && _session.IsRunning && !_output.IsRunning, OutputError);
         StopVirtualCommand = new(StopVirtualAsync, () => !_closing && !_outputBusy && _output.IsRunning, OutputError);
         RefreshCommand = new(() => RunOperationAsync(RefreshAsync), () => CanSelect, ShowError);
@@ -91,7 +109,25 @@ public sealed class MainViewModel : INotifyPropertyChanged
         _timer = new DispatcherTimer(TimeSpan.FromSeconds(1), DispatcherPriority.Background, OnMetrics, Dispatcher.CurrentDispatcher);
     }
 
-    public Task InitializeAsync() => RunOperationAsync(RefreshAsync);
+    public Task InitializeAsync() => RunOperationAsync(async token =>
+    {
+        await Backgrounds.RestoreAsync(_saved);
+        await RefreshAsync(token);
+        _initialized = true;
+    });
+    private void SaveSettings()
+    {
+        if (!_initialized || _settingsStore is null) return;
+        var settings = Backgrounds.CaptureSettings(_saved with
+        {
+            CameraId = SelectedCamera?.Id ?? _saved.CameraId,
+            Mode = SelectedMode ?? _saved.Mode, Processor = SelectedProcessor.Name, AutoReconnect = AutoReconnect
+        });
+        if (settings == _lastSaved) return;
+        try { _settingsStore.Save(settings); _saved = settings; _lastSaved = settings; }
+        catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException)
+        { _logger.LogWarning(error, "Could not save preferences"); }
+    }
     private async Task StartVirtualAsync()
     {
         _outputBusy = true; NotifyCommands();
@@ -159,7 +195,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
         Status = "Discovering cameras…";
         Cameras = await _session.GetDevicesAsync(token);
         Changed(nameof(Cameras));
-        _selectedCamera = Cameras.FirstOrDefault();
+        var preferred = SelectedCamera?.Id ?? _saved.CameraId;
+        _selectedCamera = Cameras.FirstOrDefault(camera => camera.Id == preferred) ?? Cameras.FirstOrDefault();
         Changed(nameof(SelectedCamera));
         await LoadModesAsync(token);
     }
@@ -177,7 +214,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
         Status = "Reading supported modes (briefly opens camera)…";
         Modes = await _session.GetModesAsync(SelectedCamera, token);
         Changed(nameof(Modes));
-        SelectedMode = Modes.OrderBy(mode => Math.Abs(mode.FramesPerSecond - 30))
+        SelectedMode = (SelectedCamera.Id == _saved.CameraId ? Modes.FirstOrDefault(mode => mode == _saved.Mode) : null)
+            ?? Modes.OrderBy(mode => Math.Abs(mode.FramesPerSecond - 30))
             .ThenBy(mode => Math.Abs((long)mode.Width * mode.Height - 1280L * 720)).FirstOrDefault();
         Status = Modes.Count > 0 ? "Ready. Choose a supported mode and start the camera." : "No supported color modes. Try another camera.";
     }
@@ -189,12 +227,18 @@ public sealed class MainViewModel : INotifyPropertyChanged
         Metrics = "Capture: —   Processing: —   Preview: —   Latency: —   Dropped: —";
         Status = "Starting camera…";
         await _session.StartAsync(SelectedCamera, SelectedMode, token);
+        CaptureStarted();
+    }
+
+    private void CaptureStarted()
+    {
+        _lastCaptured = 0; _lastCaptureChange = Stopwatch.GetTimestamp();
         if (!_rendering)
         {
             CompositionTarget.Rendering += Render;
             _rendering = true;
         }
-        Status = $"Live · {SelectedMode.DisplayName}";
+        Status = $"Live · {SelectedMode?.DisplayName}";
         _samples = 0;
         UpdateBackgroundActivity();
     }
@@ -241,11 +285,19 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     private void OnMetrics(object? sender, EventArgs args)
     {
+        SaveSettings();
         UpdateBackgroundActivity();
         Backgrounds.Poll();
         SampleOutput();
         if (_session.SampleMetrics() is { } metrics)
         {
+            if (metrics.Captured != _lastCaptured)
+            { _lastCaptured = metrics.Captured; _lastCaptureChange = Stopwatch.GetTimestamp(); }
+            else if (!_busy && !_stopping && Stopwatch.GetElapsedTime(_lastCaptureChange).TotalSeconds >= 10)
+            {
+                _ = RunOperationAsync(token => RecoverAsync(new CameraCaptureException("Camera supplied no frames for ten seconds."), token));
+                return;
+            }
             Metrics = $"Capture: {metrics.CaptureFps:0.0} FPS   Processing: {metrics.ProcessingFps:0.0} FPS   Preview: {metrics.PreviewFps:0.0} FPS\n" +
                 $"Processing time: {metrics.MeanProcessingMs:0.00} ms   Callback → preview: {metrics.MeanLatencyMs:0.0} ms   " +
                 $"Dropped: {metrics.Dropped}   Queues: capture {metrics.CaptureQueueDepth}/1, preview {metrics.PreviewQueueDepth}/1";
@@ -264,9 +316,25 @@ public sealed class MainViewModel : INotifyPropertyChanged
         else if (_rendering)
         {
             ClearPreview();
-            if (_session.Failure is { } error) ShowError(error);
+            if (_session.Failure is CameraCaptureException captureError && !_busy && !_stopping)
+                _ = RunOperationAsync(token => RecoverAsync(captureError, token));
+            else if (_session.Failure is { } error) ShowError(error);
             NotifyCommands();
         }
+    }
+
+    private async Task RecoverAsync(Exception error, CancellationToken token)
+    {
+        ClearPreview();
+        await Backgrounds.StopAsync();
+        await _session.StopAsync();
+        VirtualStatus = "Virtual output is off. Start it again after camera recovery.";
+        if (!AutoReconnect || SelectedCamera is null || SelectedMode is null) { ShowError(error); return; }
+        _logger.LogWarning(error, "Attempting recovery of the selected camera");
+        await new CameraReconnect(_session).RecoverAsync(SelectedCamera, SelectedMode,
+            attempt => Status = $"Waiting for {SelectedCamera.Name}: reconnect attempt {attempt}/5. Stop / Cancel ends recovery.", token);
+        CaptureStarted();
+        _logger.LogInformation("Camera recovery completed; virtual output remains off");
     }
 
     private void ClearPreview()
@@ -279,6 +347,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     public async Task CloseAsync()
     {
+        SaveSettings();
         _closing = true;
         _timer.Stop();
         _timer.Tick -= OnMetrics;

@@ -18,6 +18,27 @@ public sealed class BackgroundControls(BackgroundState state) : INotifyPropertyC
     private string _status = "Background effects apply to AI processors.";
     private BackgroundFrames? _image;
     private string? _videoPath;
+    private string? _imagePath;
+    public UserSettings CaptureSettings(UserSettings settings) => settings with
+    { Background = Kind, Color = _color, Blur = BlurRadius, ImagePath = _imagePath, VideoPath = _videoPath };
+    public async Task RestoreAsync(UserSettings settings)
+    {
+        _color = settings.Color | 0xff000000;
+        ColorText = $"#{_color & 0xffffff:X6}"; Changed(nameof(ColorText));
+        BlurRadius = settings.Blur;
+        _videoPath = File.Exists(settings.VideoPath) ? settings.VideoPath : null;
+        try
+        {
+            if (settings.ImagePath is { } path)
+            {
+                _image = await Task.Run(() => LoadImage(path, _lifetime.Token));
+                _imagePath = path;
+            }
+            Kind = settings.Background;
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        { Kind = BackgroundKind.Solid; Status = "Saved background unavailable: " + error.Message; }
+    }
     private VideoBackgroundDecoder? _decoder;
     private bool _active, _closed, _loadingMedia;
     private long _version;
@@ -101,7 +122,7 @@ public sealed class BackgroundControls(BackgroundState state) : INotifyPropertyC
             {
                 var loaded = await Task.Run(() => LoadImage(dialog.FileName, _lifetime.Token));
                 if (_closed) { loaded.Dispose(); return; }
-                var old = _image; _image = loaded; Kind = BackgroundKind.Image; old?.Dispose();
+                var old = _image; _image = loaded; _imagePath = dialog.FileName; Kind = BackgroundKind.Image; old?.Dispose();
             }
             Status = $"Selected {Path.GetFileName(dialog.FileName)}. Images and videos fill the frame with a center crop.";
         }

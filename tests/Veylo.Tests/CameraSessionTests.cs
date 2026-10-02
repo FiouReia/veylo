@@ -94,7 +94,7 @@ public sealed class CameraSessionTests
         source.Failed!(error);
         await source.Stopped.Task.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.False(session.IsRunning);
-        Assert.Same(error, session.Failure);
+        Assert.Same(error, Assert.IsType<CameraCaptureException>(session.Failure).InnerException);
     }
 
     [Fact]

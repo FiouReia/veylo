@@ -7,7 +7,10 @@
    <RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/>
    <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
   </Grid.RowDefinitions>
-  <TextBlock Text="Live camera preview" FontSize="24" Margin="0,0,0,14"/>
+  <StackPanel Margin="0,0,0,14">
+   <TextBlock Text="Live camera preview" FontSize="24"/>
+   <TextBlock Text="{Binding StartupNotice}" TextWrapping="Wrap" AutomationProperties.AutomationId="StartupNotice"/>
+  </StackPanel>
   <Border Grid.Row="1" Background="#171A20" CornerRadius="4">
    <Grid>
     <TextBlock Text="Select a camera and press Start" Foreground="#A9B2C0" HorizontalAlignment="Center" VerticalAlignment="Center"/>
@@ -51,6 +54,7 @@
    <Button Content="Start Camera" Command="{Binding StartCommand}" Padding="20,8" MinWidth="140"/>
    <Button Content="Stop / Cancel" Command="{Binding StopCommand}" Padding="20,8" Margin="10,0,0,0" MinWidth="140"/>
    </StackPanel>
+   <CheckBox Content="Reconnect the same camera after a disconnect (up to five attempts)" IsChecked="{Binding AutoReconnect}" Margin="0,6,0,0"/>
   </StackPanel>
   <TextBlock Grid.Row="4" Text="{Binding Metrics}" Margin="0,14,0,0" TextWrapping="Wrap" AutomationProperties.AutomationId="CameraMetrics"/>
   <TextBlock Grid.Row="5" Text="{Binding Status}" Margin="0,10,0,0" TextWrapping="Wrap" AutomationProperties.AutomationId="CameraStatus"/>

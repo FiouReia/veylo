@@ -1,5 +1,6 @@
 param(
     [switch]$Capture,
+    [string]$ExecutablePath = '',
     [switch]$Effects,
     [switch]$Ai,
     [switch]$Rvm,
@@ -39,8 +40,13 @@ public static class VeyloFileDialog {
 '@
 $projectRoot = Split-Path -Parent $PSScriptRoot
 $executable = Join-Path $projectRoot 'src\Veylo.App\bin\Release\net10.0-windows10.0.19041.0\Veylo.App.exe'
+if ($ExecutablePath) { $executable = [IO.Path]::GetFullPath($ExecutablePath) }
 if (-not (Test-Path -LiteralPath $executable)) { throw 'Build Release first: dotnet build Veylo.sln -c Release' }
-$process = Start-Process -FilePath $executable -WorkingDirectory $projectRoot -WindowStyle Hidden -PassThru
+$previousDataDirectory = $env:VEYLO_DATA_DIRECTORY
+$testDataDirectory = Join-Path $projectRoot ('.local\smoke-profile-' + [guid]::NewGuid().ToString('N'))
+$env:VEYLO_DATA_DIRECTORY = $testDataDirectory
+try { $process = Start-Process -FilePath $executable -WorkingDirectory $projectRoot -WindowStyle Hidden -PassThru }
+finally { $env:VEYLO_DATA_DIRECTORY = $previousDataDirectory }
 $result = [ordered]@{ ProcessId = $process.Id; Camera = ''; Mode = ''; DiscoveryStatus = ''; RefreshResponsive = $false; CaptureChecked = $false; EffectSamples = @(); CaptureStarts = 0; CleanExit = $false }
 $window = $null
 
@@ -235,7 +241,7 @@ try {
     $window.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close()
     $result.CleanExit = $process.WaitForExit(15000) -and $process.ExitCode -eq 0
     if (-not $result.CleanExit) { throw 'Application did not close cleanly within 15 seconds.' }
-    $logDirectory = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Veylo\Logs'
+    $logDirectory = Join-Path $testDataDirectory 'Logs'
     $log = Get-ChildItem -LiteralPath $logDirectory -Filter "*-$($process.Id).jsonl" | Select-Object -First 1
     if ($null -ne $log) {
         $events = Get-Content -LiteralPath $log.FullName | ForEach-Object { $_ | ConvertFrom-Json }

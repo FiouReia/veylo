@@ -60,7 +60,8 @@ public sealed class CameraSession(IVideoSource source, ILogger<CameraSession> lo
             try
             {
                 await source.StartAsync(device, mode, pipeline.Publish,
-                    error => _ = Task.Run(() => HandleFailureAsync(pipeline, error)), token).ConfigureAwait(false);
+                    error => _ = Task.Run(() => HandleFailureAsync(pipeline,
+                        new CameraCaptureException(error.Message, error))), token).ConfigureAwait(false);
                 token.ThrowIfCancellationRequested();
                 logger.LogInformation("Capture started: {Width}x{Height} {Numerator}/{Denominator} FPS {Subtype}",
                     mode.Width, mode.Height, mode.Numerator, mode.Denominator, mode.Subtype);

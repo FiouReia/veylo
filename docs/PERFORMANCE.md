@@ -1,5 +1,11 @@
 # Processing and AI performance baselines
 
+## Milestone 7: reliability regression check (2026-10-02)
+
+Live Iriun capture at advertised 1920×1080 / 29.97 FPS delivered about 21.5 FPS on this run (higher than the earlier 14 FPS source delivery). On the same Windows 10 / Quadro RTX 4000 host, five one-second samples after warmup measured RVM DirectML at 21.48 preview FPS, 37.87 ms processing and 55.86 ms callback-to-preview. A later RVM sample measured 38.83 ms and 56.60 ms; PP-HumanSeg measured 21.68 preview FPS, 23.96 ms processing and 38.78 ms callback-to-preview. Virtual output was off for this regression check. Model loading caused startup drops; measured steady windows had zero drops except one in the final RVM window.
+
+The run switched processors, stopped/restarted capture and closed cleanly, with exactly two capture starts and no error logs. Artifact: `.local/milestone-7-smoke.json`. These short measurements do not prove a speedup, long-term stability or 30 FPS; source delivery changed. Existing one-frame queues, GPU selection and bounded background decoding remain the tuning policy. Settings and recovery introduce no per-frame storage work; no hot-path rewrite was justified by this evidence.
+
 ## Milestone 6: virtual output (2026-09-30)
 
 The compatibility sink was tested on Windows 10 build 19045 with the same i3-10100F / Quadro RTX 4000 host. It publishes fixed 1280×720 NV12 to the signed OBS 32.2.2 camera component. A synthetic 640×360 red/blue source produced 374 frames during the final consumer diagnostic; 373 had completed when sampled, no queued frame was dropped, and conversion/publication averaged 19.81 ms. The final in-flight frame is cancelled during stop. This synthetic capacity is separate from actual camera/inference throughput.
