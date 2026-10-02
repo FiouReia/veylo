@@ -1,8 +1,8 @@
-# Architecture — Milestones 0 through 4
+# Architecture — Milestones 0 through 6
 
 ## Scope and repository baseline
 
-Milestone 1 established camera capture and live preview. Milestone 2 inserted the bounded processing worker. Milestone 3 adds pretrained person segmentation, mask refinement and fixed dark-background CPU composition. GPU optimization, configurable background effects, recording and virtual-camera registration remain deferred.
+Milestone 1 established camera capture and live preview. Milestone 2 inserted bounded processing. Milestones 3–5 added selectable AI models, DirectML and configurable backgrounds. Milestone 6 adds an independent OBS-compatible virtual-camera sink. Native Windows 11 media-source integration, recording and production hardening remain future work.
 
 ## Components and dependency direction
 
@@ -25,6 +25,10 @@ flowchart TD
     Input --> Worker[Single background processing worker]
     Selection[Processor selection] -. snapshot at frame boundary .-> Worker
     Worker --> Output[Latest processed frame: capacity 1]
+    Worker --> Copy[Copy to virtual output: capacity 1]
+    Copy --> Sink[Independent output worker: BGRA to NV12]
+    Sink --> Map[OBS shared memory: three protocol slots]
+    Map --> Consumer[Registered OBS Virtual Camera / external consumer]
     Output --> Renderer[Existing WPF renderer]
     Renderer --> Preview[Live preview]
 ```
@@ -49,7 +53,9 @@ RVM MobileNetV3 is a second selectable `IVideoProcessor`, registered alongside P
 
 `IBackgroundRemovalModel` lives in AI and separates model-specific dimensions, initialization, prediction, reset and disposal from the processor. Verified bytes are passed directly to ONNX Runtime after SHA-256/size validation. Session metadata must match the pinned tensor contract. Input/output tensors and mask arrays are reused. Per-frame cancellation registration terminates native inference through RunOptions; native session construction observes cancellation before/after its call. The app owns the processor through DI, which owns the model. Shutdown explicitly stops/joins CameraSession before DI disposes model resources. See [model contract and provenance](MODEL.md).
 
-The output buffer has no WPF dependency. A future distribution stage can route completed frames to preview, recorder or virtual-camera sinks, with independent bounded queues and explicit copies or shared read-only leases. Do not let multiple consumers take/mutate/dispose the same current pooled frame. No additional output implementation or empty sink interface is introduced now.
+The output buffer has no WPF dependency. Milestone 6's `VideoOutput` makes a separate owned copy before the processing worker transfers the original to preview. `IVideoSink.Write` borrows that copy on an independent worker; it cannot retain/dispose it. Output holds at most one waiting frame and one in-flight frame, plus a transient publisher copy, in addition to the existing preview/capture bound. Consumer slowness never blocks the processing worker beyond the fixed frame copy. Replaced/failed/cancelled output frames are counted separately.
+
+`ObsVirtualCameraSink` resides in the Windows adapter. It owns reusable NV12 storage and an exclusively created named memory mapping. It uses the official OBS user-mode DirectShow component, registered for current-user x64 desktop consumers by a reversible setup script. The output worker owns construction, conversion, publication and disposal; it calls no WPF APIs. Output errors are stored and surfaced separately from capture failures. CameraSession stops and joins output on capture stop/failure; closing the app repeats cleanup safely. Output defaults off and needs an explicit UI start after capture restart. See [virtual-camera contracts, registration, provenance and compatibility](VIRTUAL-CAMERA.md).
 
 ## Technology and dependencies
 

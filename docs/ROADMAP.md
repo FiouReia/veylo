@@ -1,6 +1,6 @@
 # Implementation roadmap
 
-The user authorized Milestone 5. This iteration adds background effects while retaining both models and automatic DirectML/explicit CPU choices. Virtual-camera output remains Milestone 6.
+The user authorized Milestone 6. This iteration adds tested OBS-compatible virtual-camera output. The native Windows 11 media-source path remains future work; see VIRTUAL-CAMERA.md.
 
 | Milestone | Scope | Exit criteria | Status |
 | --- | --- | --- | --- |
@@ -10,7 +10,7 @@ The user authorized Milestone 5. This iteration adds background effects while re
 | 3 | Pretrained ONNX background removal | Replaceable model; validated masks and inference measurements | Complete locally: 52 passing tests, selectable PP-HumanSeg and RVM MobileNetV3, real inference, person-image inspection and live model switching/restart/close. CPU 1080p baseline below 30 FPS; see MODEL.md and PERFORMANCE.md |
 | 4 | GPU optimization | Profile baseline and demonstrate measured improvement | Complete in available environment: verified DirectML node execution and recurrent GPU memory, measured CPU/GPU comparisons, 57 passing tests and live switching/restart/close; see GPU.md. RVM/end-to-end 30 FPS and full GPU texture pipeline remain unproven |
 | 5 | Background effects | Blur/color/image/video with temporal stability | Complete in available environment: 69 tests, all four effects with both models, video loop/cancellation, live selection and stop/restart/close. Approximately 14 FPS AI preview on the Iriun source; see BACKGROUNDS.md and PERFORMANCE.md. Physical-camera/Windows 11 quality remains unverified |
-| 6 | Virtual camera sink | Supported Windows implementation tested with external consumers | Deferred |
+| 6 | Virtual camera sink | Supported Windows implementation tested with external consumers | Compatibility slice complete locally: 80 tests, FFmpeg DirectShow and Chrome real reception, live model/output controls, busy failure isolation and cleanup. OBS-compatible current-user x64 provider; native Windows 11 and conferencing-app compatibility remain unverified |
 | 7 | Production hardening | Reconnect, settings, recovery, packaging and compatibility matrix | Deferred |
 
 Milestone 1 sequence: establish solution → implement ownership/session tests → Windows adapter → WPF controls and preview → build/test → run and measure → record unresolved hardware/environment limits. No later milestone begins with fundamental failures in the current slice.

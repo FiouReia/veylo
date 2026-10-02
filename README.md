@@ -2,15 +2,15 @@
 
 **Your camera. Your scene.**
 
-Veylo is a Windows desktop app for live AI background removal and video matting, with GPU acceleration and a real-time preview. It supports selectable backgrounds and is being developed toward virtual-camera output.
+Veylo is a Windows desktop app for live AI background removal and video matting, with GPU acceleration and a real-time preview. It supports selectable backgrounds and OBS-compatible virtual-camera output.
 
-Milestones 0–5 implement **camera → bounded processing → accelerated AI person segmentation/matting → blur/color/image/video composition → live preview**. Original, Horizontal Flip and Grayscale remain selectable. Virtual-camera output is not implemented yet.
+Milestones 0–6 implement **camera → bounded processing → accelerated AI person segmentation/matting → blur/color/image/video composition → live preview**. Original, Horizontal Flip and Grayscale remain selectable. Processed frames can also be sent to **Veylo Camera** for compatible desktop consumers.
 
-The UI supports camera/mode selection, live processor switching, start/stop/restart, asynchronous shutdown and structured logs. **RVM MobileNetV3** is now a second selectable AI model; **AI background removal** remains PP-HumanSeg. Metrics show capture/processing/preview FPS, dropped frames, queue depths, callback-to-preview latency and AI stage times. Camera frames are never saved or transmitted by this application.
+The UI supports camera/mode selection, live processor switching, start/stop/restart, asynchronous shutdown and structured logs. **RVM MobileNetV3** is now a second selectable AI model; **AI background removal** remains PP-HumanSeg. Metrics show capture/processing/preview FPS, dropped frames, queue depths, callback-to-preview latency and AI stage times. Veylo does not save camera frames or send them over the network; enabled virtual output shares processed frames with local camera consumers.
 
 ## Current status
 
-Milestone 5 adds selectable solid color, blur, image and looping silent video backgrounds to both AI models, preserving temporal state when effects change. DirectML and explicit CPU choices remain available. Release builds with zero warnings/errors; 69 automated tests pass. Provider traces verify actual GPU execution and image diagnostics compare CPU/GPU output. Live switching, stop/restart and close passed on Windows 10 with an Iriun software camera; physical-camera/Windows 11 acceptance remains outstanding.
+Milestone 6 adds independent, bounded virtual-camera output with explicit start/stop controls and failure isolation. Both AI models, all four backgrounds, DirectML and explicit CPU choices remain available. Release builds with zero warnings/errors; 80 automated tests pass. FFmpeg and Chrome received the real virtual-camera test pattern; live capture/output switching and cleanup passed. Provider traces verify actual GPU execution and image diagnostics compare CPU/GPU output. Live switching, stop/restart and close passed on Windows 10 with an Iriun software camera; physical-camera/Windows 11 acceptance remains outstanding.
 
 The Milestone 4 baseline on the available Quadro RTX 4000 measured **18.73 ms/frame for PP-HumanSeg** and **66.58 ms/frame for RVM** with DirectML, versus 26.89 and 159.52 ms on the same runtime's CPU path. Live RVM measured about 31 ms processing and 14.4 FPS preview, limited by the source's delivered rate. The different static/live results are reported separately; end-to-end 30 FPS is not established. See [acceleration details](docs/GPU.md), [measurements](docs/PERFORMANCE.md) and [model setup](docs/MODEL.md).
 
@@ -32,6 +32,7 @@ From the repository root in PowerShell:
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/Setup-Model.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/Setup-RvmModel.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/Setup-FFmpeg.ps1 # optional: video backgrounds
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/Setup-VirtualCamera.ps1 # optional: virtual output
 dotnet restore Veylo.sln --locked-mode
 dotnet build Veylo.sln -c Release --no-restore
 dotnet test Veylo.sln -c Release --no-build --no-restore --logger trx
@@ -44,12 +45,15 @@ Or launch `src\Veylo.App\bin\Release\net10.0-windows10.0.19041.0\Veylo.App.exe` 
 2. Select **Start Camera**. The preview and metrics should update.
 3. Select **AI background removal** (PP-HumanSeg) or **RVM MobileNetV3** under Processing. These try DirectML; diagnostics show the actual provider or CPU fallback. Entries ending in **(CPU)** force CPU execution. First use loads the model on the background worker. You can switch processors without restarting capture.
 4. Choose **Solid**, **Blur**, **Image** or **Video** under Background. Apply a hex color, adjust blur strength, or choose a local file. Video loops silently at 640×360 / 15 FPS. See [background setup and limits](docs/BACKGROUNDS.md).
-5. Select **Stop / Cancel** before changing camera/mode. The selected processor persists on restart; temporal mask history resets.
-6. Close the window to release capture, worker and native model resources.
+5. Optionally select **Start virtual camera**, then choose **Veylo Camera** in the consumer. Run `scripts/Setup-VirtualCamera.ps1` once first. Output is 1280×720 / nominal 30 FPS; repeated frames do not increase actual processing FPS. **Stop virtual camera** leaves preview running. See [setup, compatibility and uninstall](docs/VIRTUAL-CAMERA.md).
+6. Select **Stop / Cancel** before changing camera/mode. This also stops virtual output. The selected processor persists on restart; temporal mask history resets. Start virtual output explicitly again if needed.
+7. Close the window to release capture, output, worker and native model resources.
 
 The default mode prefers approximately 30 FPS and 1280×720 among advertised modes; advertised FPS is not a delivery guarantee. PP-HumanSeg performs coarse person segmentation; RVM predicts a continuous alpha matte. Background effects apply only to the AI processors.
 
 RVM preserves continuous alpha and temporal model memory. Both providers use the same maximum 512-pixel input side; the preview keeps the selected camera resolution, with detail limited by inference resolution. PP-HumanSeg remains the faster option. RVM's GPL-3.0 license is retained separately in `models/RVM.LICENSE.txt`; see [model details](docs/MODEL.md).
+
+The virtual-camera component is already verified on Windows 10 with FFmpeg DirectShow and Chrome. It is a current-user 64-bit desktop compatibility path, named **Veylo Camera**, not a native branded Windows 11 device. OBS Studio itself need not run. Teams/Zoom/Discord and Windows 11 remain unverified.
 
 ## Diagnostics and troubleshooting
 
@@ -99,4 +103,4 @@ See [architecture](docs/ARCHITECTURE.md), [model setup/contract](docs/MODEL.md),
 
 Core owns the bounded pipeline and sessions. The Windows adapter captures; the AI adapter owns ONNX tensors/session; WPF renders. CPU BGRA copies, CPU composition and WPF upload are deliberate baseline debt. Native initialization/driver hangs can delay cooperative shutdown. No watchdog, packaging or automatic reconnect is implemented.
 
-The next milestone is **Milestone 6: virtual-camera output**. Further RVM graph optimization and a shared GPU texture path remain performance work; capture/preprocessing/composition/WPF are not yet an end-to-end GPU pipeline. Virtual camera, recording and production hardening remain later milestones.
+The next milestone is **Milestone 7: production hardening**. Further RVM graph optimization and a shared GPU texture path remain performance work; capture/preprocessing/composition/WPF are not yet an end-to-end GPU pipeline. A native Windows 11 camera adapter, recording and production hardening remain future work.

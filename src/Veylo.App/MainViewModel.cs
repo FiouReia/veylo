@@ -4,6 +4,8 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using Microsoft.Extensions.Logging;
 using Veylo.Core;
+using Veylo.Platform.Windows;
+using System.Diagnostics;
 
 namespace Veylo.App;
 
@@ -21,6 +23,14 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private string _status = "Discovering cameras…";
     private string _metrics = "Capture: —   Processing: —   Preview: —   Latency: —   Dropped: —";
     private int _samples;
+    private readonly VideoOutput _output;
+    private bool _outputBusy;
+    private Exception? _lastOutputFailure;
+    private long _lastOutputCount, _lastOutputSample = Stopwatch.GetTimestamp();
+    private string _virtualStatus = "Virtual output is off. Consumer camera: Veylo Camera.";
+    public string VirtualStatus { get => _virtualStatus; private set { _virtualStatus = value; Changed(); } }
+    public AsyncCommand StartVirtualCommand { get; }
+    public AsyncCommand StopVirtualCommand { get; }
     public event PropertyChangedEventHandler? PropertyChanged;
     public IReadOnlyList<CameraDevice> Cameras { get; private set; } = [];
     public IReadOnlyList<CameraMode> Modes { get; private set; } = [];
@@ -64,13 +74,16 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public AsyncCommand StopCommand { get; }
 
     public MainViewModel(CameraSession session, PreviewRenderer renderer, ILogger<MainViewModel> logger,
-        IReadOnlyList<IVideoProcessor>? processors = null, BackgroundControls? backgrounds = null)
+        IReadOnlyList<IVideoProcessor>? processors = null, BackgroundControls? backgrounds = null, VideoOutput? output = null)
     {
         Backgrounds = backgrounds ?? new BackgroundControls(new BackgroundState());
         Processors = processors ?? VideoProcessors.All;
         _session = session;
         _renderer = renderer;
         _logger = logger;
+        _output = output ?? new VideoOutput();
+        StartVirtualCommand = new(StartVirtualAsync, () => !_closing && !_busy && !_stopping && !_outputBusy && _session.IsRunning && !_output.IsRunning, OutputError);
+        StopVirtualCommand = new(StopVirtualAsync, () => !_closing && !_outputBusy && _output.IsRunning, OutputError);
         RefreshCommand = new(() => RunOperationAsync(RefreshAsync), () => CanSelect, ShowError);
         ReloadModesCommand = new(() => RunOperationAsync(LoadModesAsync), () => CanSelect && SelectedCamera is not null, ShowError);
         StartCommand = new(() => RunOperationAsync(StartAsync), () => CanSelect && SelectedCamera is not null && SelectedMode is not null, ShowError);
@@ -79,6 +92,45 @@ public sealed class MainViewModel : INotifyPropertyChanged
     }
 
     public Task InitializeAsync() => RunOperationAsync(RefreshAsync);
+    private async Task StartVirtualAsync()
+    {
+        _outputBusy = true; NotifyCommands();
+        try
+        {
+            if (SelectedCamera?.Name.Contains("Veylo Camera", StringComparison.OrdinalIgnoreCase) == true ||
+                SelectedCamera?.Name.Contains("OBS Virtual Camera", StringComparison.OrdinalIgnoreCase) == true)
+                throw new InvalidOperationException("Choose a different input camera to avoid virtual-camera feedback.");
+            await _output.StartAsync(() => new ObsVirtualCameraSink());
+            _lastOutputCount = 0; _lastOutputSample = Stopwatch.GetTimestamp(); _lastOutputFailure = null;
+            VirtualStatus = "Virtual output started: choose Veylo Camera in your consumer.";
+            _logger.LogInformation("Virtual output started: Veylo Camera, 1280x720 NV12, nominal 30 FPS");
+        }
+        finally { _outputBusy = false; NotifyCommands(); }
+    }
+    private async Task StopVirtualAsync()
+    {
+        _outputBusy = true; NotifyCommands();
+        try { await _output.StopAsync(); VirtualStatus = "Virtual output stopped. Local preview continues."; _logger.LogInformation("Virtual output stopped"); }
+        finally { _outputBusy = false; NotifyCommands(); }
+    }
+    private void OutputError(Exception error)
+    {
+        _lastOutputFailure = error;
+        VirtualStatus = "Virtual output: " + error.Message + " Local preview is unaffected.";
+        _logger.LogWarning(error, "Virtual output failed; capture continues"); NotifyCommands();
+    }
+    private void SampleOutput()
+    {
+        if (_output.Failure is { } failure && !ReferenceEquals(failure, _lastOutputFailure)) OutputError(failure);
+        if (_output.IsRunning && _output.Metrics is { } metrics)
+        {
+            var now = Stopwatch.GetTimestamp(); var elapsed = Stopwatch.GetElapsedTime(_lastOutputSample, now).TotalSeconds;
+            var fps = (metrics.Written - _lastOutputCount) / Math.Max(.001, elapsed);
+            _lastOutputCount = metrics.Written; _lastOutputSample = now;
+            VirtualStatus = $"Veylo Camera · 1280×720 · {fps:0.0} new FPS · {metrics.WriteMs:0.00} ms/output · Drops: {metrics.Dropped} · Queue: {metrics.QueueDepth}/1";
+        }
+        NotifyCommands();
+    }
     private Task RunOperationAsync(Func<CancellationToken, Task> operation)
     {
         if (_busy || _closing) return Task.CompletedTask;
@@ -159,6 +211,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
             ClearPreview();
             await Backgrounds.StopAsync();
             await _session.StopAsync();
+            await _output.StopAsync();
+            VirtualStatus = "Virtual output is off. Start it again after starting capture.";
             Status = "Stopped. The camera is released.";
         }
         finally { _stopping = false; NotifyCommands(); }
@@ -189,6 +243,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     {
         UpdateBackgroundActivity();
         Backgrounds.Poll();
+        SampleOutput();
         if (_session.SampleMetrics() is { } metrics)
         {
             Metrics = $"Capture: {metrics.CaptureFps:0.0} FPS   Processing: {metrics.ProcessingFps:0.0} FPS   Preview: {metrics.PreviewFps:0.0} FPS\n" +
@@ -234,6 +289,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         ClearPreview();
         await Backgrounds.DisposeAsync();
         await _session.DisposeAsync();
+        await _output.DisposeAsync();
     }
 
     public void ShowError(Exception error)
@@ -252,6 +308,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         Changed(nameof(CanSelect));
         Changed(nameof(CanSelectProcessor));
         RefreshCommand?.Notify(); ReloadModesCommand?.Notify(); StartCommand?.Notify(); StopCommand?.Notify();
+        StartVirtualCommand?.Notify(); StopVirtualCommand?.Notify();
     }
     private void Changed([CallerMemberName] string? name = null) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 }

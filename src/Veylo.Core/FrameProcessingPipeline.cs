@@ -19,6 +19,7 @@ public sealed class FrameProcessingPipeline : IAsyncDisposable
     private readonly object _lifetime = new(), _metrics = new();
     private readonly Func<IVideoProcessor> _selectProcessor;
     private readonly Action<Exception> _failed;
+    private readonly VideoOutput? _secondaryOutput;
     private readonly Task _worker;
     private Task? _stop;
     private bool _stopping;
@@ -27,10 +28,11 @@ public sealed class FrameProcessingPipeline : IAsyncDisposable
     public LatestFrameBuffer Output { get; } = new();
     public Task Completion => _worker;
 
-    public FrameProcessingPipeline(Func<IVideoProcessor> selectProcessor, Action<Exception> failed)
+    public FrameProcessingPipeline(Func<IVideoProcessor> selectProcessor, Action<Exception> failed, VideoOutput? secondaryOutput = null)
     {
         _selectProcessor = selectProcessor;
         _failed = failed;
+        _secondaryOutput = secondaryOutput;
         _worker = Task.Factory.StartNew(ProcessFrames, CancellationToken.None,
             TaskCreationOptions.LongRunning, TaskScheduler.Default);
     }
@@ -75,6 +77,7 @@ public sealed class FrameProcessingPipeline : IAsyncDisposable
                         _processed++;
                         _processingTicks += frame.ProcessingFinishedTimestamp - frame.ProcessingStartedTimestamp;
                     }
+                    _secondaryOutput?.Publish(frame);
                     Output.Publish(frame);
                     frame = null; // Ownership transferred; the worker must no longer access bytes.
                 }

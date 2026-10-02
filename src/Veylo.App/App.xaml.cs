@@ -23,6 +23,7 @@ public partial class App : System.Windows.Application
                 operation => Dispatcher.InvokeAsync(operation).Task.Unwrap(),
                 provider.GetRequiredService<ILogger<WindowsCameraSource>>()));
             services.AddSingleton<CameraSession>();
+            services.AddSingleton<VideoOutput>();
             services.AddSingleton<BackgroundState>();
             services.AddSingleton<BackgroundControls>();
             services.AddSingleton(provider => new InferenceSettings(InferenceBackend.Automatic,

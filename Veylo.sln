@@ -1,4 +1,4 @@
-
+﻿
 Microsoft Visual Studio Solution File, Format Version 12.00
 # Visual Studio Version 17
 VisualStudioVersion = 17.0.31903.59
@@ -24,6 +24,8 @@ EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Veylo.AI", "src\Veylo.AI\Veylo.AI.csproj", "{C6D08618-D699-4A55-9107-2790800EA7FC}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Veylo.AiDiagnostic", "tools\Veylo.AiDiagnostic\Veylo.AiDiagnostic.csproj", "{BA9B1368-C8FF-45D1-8724-20490923D94C}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Veylo.VirtualCameraDiagnostic", "tools\Veylo.VirtualCameraDiagnostic\Veylo.VirtualCameraDiagnostic.csproj", "{486B072A-8B61-46F9-8122-7338F90381B8}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
@@ -131,6 +133,18 @@ Global
 		{BA9B1368-C8FF-45D1-8724-20490923D94C}.Release|x64.Build.0 = Release|Any CPU
 		{BA9B1368-C8FF-45D1-8724-20490923D94C}.Release|x86.ActiveCfg = Release|Any CPU
 		{BA9B1368-C8FF-45D1-8724-20490923D94C}.Release|x86.Build.0 = Release|Any CPU
+		{486B072A-8B61-46F9-8122-7338F90381B8}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{486B072A-8B61-46F9-8122-7338F90381B8}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{486B072A-8B61-46F9-8122-7338F90381B8}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{486B072A-8B61-46F9-8122-7338F90381B8}.Debug|x64.Build.0 = Debug|Any CPU
+		{486B072A-8B61-46F9-8122-7338F90381B8}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{486B072A-8B61-46F9-8122-7338F90381B8}.Debug|x86.Build.0 = Debug|Any CPU
+		{486B072A-8B61-46F9-8122-7338F90381B8}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{486B072A-8B61-46F9-8122-7338F90381B8}.Release|Any CPU.Build.0 = Release|Any CPU
+		{486B072A-8B61-46F9-8122-7338F90381B8}.Release|x64.ActiveCfg = Release|Any CPU
+		{486B072A-8B61-46F9-8122-7338F90381B8}.Release|x64.Build.0 = Release|Any CPU
+		{486B072A-8B61-46F9-8122-7338F90381B8}.Release|x86.ActiveCfg = Release|Any CPU
+		{486B072A-8B61-46F9-8122-7338F90381B8}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -144,5 +158,6 @@ Global
 		{AFB0591A-15EF-416D-A444-39903463660A} = {07C2787E-EAC7-C090-1BA3-A61EC2A24D84}
 		{C6D08618-D699-4A55-9107-2790800EA7FC} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 		{BA9B1368-C8FF-45D1-8724-20490923D94C} = {07C2787E-EAC7-C090-1BA3-A61EC2A24D84}
+		{486B072A-8B61-46F9-8122-7338F90381B8} = {07C2787E-EAC7-C090-1BA3-A61EC2A24D84}
 	EndGlobalSection
 EndGlobal

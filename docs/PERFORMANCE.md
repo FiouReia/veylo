@@ -1,5 +1,24 @@
 # Processing and AI performance baselines
 
+## Milestone 6: virtual output (2026-09-30)
+
+The compatibility sink was tested on Windows 10 build 19045 with the same i3-10100F / Quadro RTX 4000 host. It publishes fixed 1280×720 NV12 to the signed OBS 32.2.2 camera component. A synthetic 640×360 red/blue source produced 374 frames during the final consumer diagnostic; 373 had completed when sampled, no queued frame was dropped, and conversion/publication averaged 19.81 ms. The final in-flight frame is cancelled during stop. This synthetic capacity is separate from actual camera/inference throughput.
+
+FFmpeg's real DirectShow receiver captured 91 frames over approximately three seconds: 46 red and 45 blue. Chrome 153 `getUserMedia` negotiated 1280×720 / 30 FPS and sampled 14 red and 18 blue frames, proving changing real-device content in a second consumer. Chrome used automatic permission acceptance in an isolated profile, not fake video input. Neither test saved camera frames. Setup uninstall/reinstall was verified before this run.
+
+Final live run used Iriun at advertised 1920×1080 / 29.97 FPS, approximately 14 FPS delivered. Five one-second samples followed first model output and three settling windows:
+
+| Processor, virtual output enabled | Capture FPS | Local preview FPS | Processor-call ms | Callback-to-preview ms |
+| --- | ---: | ---: | ---: | ---: |
+| PP-HumanSeg / DirectML | 14.34 | 14.16 | 27.36 | 53.46 |
+| RVM MobileNetV3 / DirectML | 14.62 | 14.22 | 36.94 | 66.18 |
+
+The final output sample showed **14.1 new FPS**, **18.45 ms/output**, **0 output drops**, and queue **0/1**. Output work occurs on a separate worker and is excluded from processor-call time. The processor's bounded frame copy to output is included in callback-to-preview latency. Consumer delivery at nominal 30 FPS repeats frames and does not establish 30 unique processed FPS. Real consumer display latency and long-soak/multi-user behavior were not measured.
+
+The live smoke test deliberately occupied the mapping, verified a recoverable busy-output warning with preview still live, then retried. It switched both AI models, received live RVM output through FFmpeg, stopped/restarted output independently, stopped/restarted capture, and closed with output active. Exactly two capture starts and clean exit were recorded. The warning was expected; no application errors were logged. Original preview before output was about 8.36 FPS, consistent with prior WPF submission observations.
+
+Locked restore and Release build passed with zero warnings/errors. All **80 tests** passed: 66 Core/AI and 14 Windows. Output coverage includes copied ownership, stale-frame dropping under a blocked sink, cancellation, late publication, initialization/write/disposal failure isolation, recovery, NV12 colors and protocol/exclusive-writer behavior. Consumer/setup evidence is separate from unit tests. See [setup, repeatable diagnostics and compatibility limits](VIRTUAL-CAMERA.md). Local artifacts: `.local/m6-consumer-verification.jsonl` and `.local/milestone-6-smoke.json`.
+
 ## Milestone 5: background effects (2026-09-30)
 
 Final live validation used the i3-10100F / Quadro RTX 4000 machine, Windows 10 build 19045, DirectML and Iriun Webcam at advertised 1920×1080 / 29.97 FPS. Actual capture was approximately 14 FPS. Each row is three one-second samples after three seconds of settling; these are short local observations, not a soak or 30 FPS acceptance result.

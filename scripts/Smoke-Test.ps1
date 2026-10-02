@@ -5,6 +5,7 @@ param(
     [switch]$Rvm,
     [switch]$Acceleration,
     [switch]$Backgrounds,
+    [switch]$VirtualCamera,
     [string]$ImageBackground = '',
     [string]$VideoBackground = '',
     [ValidateRange(1, 300)][int]$DurationSeconds = 30,
@@ -112,6 +113,13 @@ function Choose-BackgroundFile([string]$Button, [string]$Path) {
 function Measure-Effect([string]$Name) {
     Select-Item 'Processing' { param($itemName) $itemName -eq $Name }
     Wait-Until { (Selected-Name 'Processing') -eq $Name } "select $Name"
+    if ($Name -like 'AI background removal*' -or $Name -like 'RVM MobileNetV3*') {
+        $modelLabel = if ($Name -like 'AI*') { 'PP-HumanSeg /' } else { 'RVM MobileNetV3 /' }
+        Wait-Until {
+            $m = Read-Metrics
+            $null -ne $m -and $m.ProcessingFps -gt 0 -and $m.Text.Contains($modelLabel) -and $m.Text -notmatch 'waiting|Loading'
+        } "first processed frame for $Name"
+    }
     # Skip in-flight frames from the previous effect and three metric windows.
     Start-Sleep -Seconds 3
     $before = Read-Metrics
@@ -174,6 +182,28 @@ try {
         if ($Rvm) { $names += @('RVM MobileNetV3', 'AI background removal', 'RVM MobileNetV3') }
         if ($Acceleration) { $names += @('AI background removal (CPU)', 'AI background removal', 'RVM MobileNetV3 (CPU)', 'RVM MobileNetV3', 'Original', 'RVM MobileNetV3') }
         foreach ($name in $names) { $result.EffectSamples += Measure-Effect $name }
+        if ($VirtualCamera) {
+            $busyMap = [IO.MemoryMappedFiles.MemoryMappedFile]::CreateNew('OBSVirtualCamVideo', 4096)
+            try {
+                Invoke-Button 'Start virtual camera'
+                Wait-Until { (Find-Id 'VirtualCameraStatus').Current.Name -like '*busy*' } 'busy output failure'
+                if ((Find-Id 'CameraStatus').Current.Name -notlike 'Live *') { throw 'Virtual output failure stopped capture.' }
+            } finally { $busyMap.Dispose() }
+            Wait-Until { (Find-Name 'Start virtual camera').Current.IsEnabled } 'output retry available'
+            Invoke-Button 'Start virtual camera'
+            Wait-Until { (Find-Id 'VirtualCameraStatus').Current.Name -like 'Veylo Camera*new FPS*' } 'virtual output first frames'
+            $result.EffectSamples += Measure-Effect 'AI background removal'
+            $result.EffectSamples += Measure-Effect 'RVM MobileNetV3'
+            $result['VirtualCameraMetrics'] = (Find-Id 'VirtualCameraStatus').Current.Name
+            $ffmpeg = Join-Path $projectRoot '.local/ffmpeg/ffmpeg.exe'
+            & $ffmpeg -hide_banner -loglevel error -rtbufsize 16M -f dshow -video_size 1280x720 -framerate 30 -i 'video=Veylo Camera' -t 2 -an -f null -
+            if ($LASTEXITCODE -ne 0) { throw 'External DirectShow consumer failed during live capture.' }
+            Invoke-Button 'Stop virtual camera'
+            Wait-Until { (Find-Name 'Start virtual camera').Current.IsEnabled } 'virtual output stopped'
+            Wait-Until { $m = Read-Metrics; $m.PreviewFps -gt 0 } 'preview continues after output stop'
+            Invoke-Button 'Start virtual camera'
+            Wait-Until { (Find-Id 'VirtualCameraStatus').Current.Name -like 'Veylo Camera*new FPS*' } 'virtual output restart'
+        }
         if ($Backgrounds) {
             foreach ($model in @('AI background removal', 'RVM MobileNetV3')) {
                 foreach ($background in @('Solid', 'Blur', 'Image', 'Video')) {
@@ -192,10 +222,15 @@ try {
         }
         Invoke-Button 'Stop / Cancel'
         Wait-Until { (Find-Id 'CameraStatus').Current.Name -like 'Stopped*' } 'capture stop'
+        if ($VirtualCamera -and (Find-Name 'Stop virtual camera').Current.IsEnabled) { throw 'Virtual output must stop with capture.' }
         Invoke-Button 'Start Camera'
         Wait-Until { (Find-Id 'CameraStatus').Current.Name -like 'Live *' } 'capture restart'
         Wait-Until { $m = Read-Metrics; $null -ne $m -and $m.PreviewFps -gt 0 } 'fresh frames after restart'
         $result.CaptureChecked = $true
+        if ($VirtualCamera) {
+            Invoke-Button 'Start virtual camera'
+            Wait-Until { (Find-Id 'VirtualCameraStatus').Current.Name -like 'Veylo Camera*new FPS*' } 'output after capture restart'
+        }
     }
     $window.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close()
     $result.CleanExit = $process.WaitForExit(15000) -and $process.ExitCode -eq 0

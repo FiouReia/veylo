@@ -1,0 +1,24 @@
+ README.md                                        |  22 [32m+[m[31m-[m
+ docs/ARCHITECTURE.md                             |   4 [32m+[m
+ docs/BACKGROUNDS.md                              |  29 [32m+[m
+ docs/FFmpeg.BUILD.txt                            | 829 [32m+++++++++++++++++++++++[m
+ docs/FFmpeg.LICENSE.txt                          | 674 [32m++++++++++++++++++[m
+ docs/PERFORMANCE.md                              |  25 [32m+[m
+ docs/ROADMAP.md                                  |   4 [32m+[m[31m-[m
+ docs/plans/milestone-5.md                        |  63 [32m++[m
+ scripts/Setup-FFmpeg.ps1                         |  20 [32m+[m
+ scripts/Smoke-Test.ps1                           |  65 [32m++[m
+ src/Veylo.AI/BackgroundRemovalProcessor.cs       |   8 [32m+[m[31m-[m
+ src/Veylo.AI/BackgroundRenderer.cs               | 128 [32m++++[m
+ src/Veylo.AI/MattingCompositor.cs                |   7 [32m+[m[31m-[m
+ src/Veylo.AI/RvmProcessor.cs                     |   6 [32m+[m[31m-[m
+ src/Veylo.App/App.xaml.cs                        |  14 [32m+[m[31m-[m
+ src/Veylo.App/BackgroundControls.cs              | 149 [32m++++[m
+ src/Veylo.App/MainViewModel.cs                   |  12 [32m+[m[31m-[m
+ src/Veylo.App/MainWindow.xaml                    |  17 [32m+[m[31m-[m
+ src/Veylo.App/Veylo.App.csproj                   |   4 [32m+[m
+ src/Veylo.App/VideoBackgroundDecoder.cs          |  85 [32m+++[m
+ src/Veylo.Core/BackgroundState.cs                |  51 [32m++[m
+ tests/Veylo.Tests/BackgroundEffectsTests.cs      | 124 [32m++++[m
+ tests/Veylo.WindowsTests/BackgroundMediaTests.cs |  71 [32m++[m
+ 23 files changed, 2384 insertions(+), 27 deletions(-)

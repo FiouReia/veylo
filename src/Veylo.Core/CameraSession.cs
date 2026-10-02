@@ -3,7 +3,7 @@ using Microsoft.Extensions.Logging;
 namespace Veylo.Core;
 
 /// <summary>Owns serialized device operations and session buffers; independent of presentation.</summary>
-public sealed class CameraSession(IVideoSource source, ILogger<CameraSession> logger) : IAsyncDisposable
+public sealed class CameraSession(IVideoSource source, ILogger<CameraSession> logger, VideoOutput? output = null) : IAsyncDisposable
 {
     private readonly SemaphoreSlim _operations = new(1, 1);
     private FrameProcessingPipeline? _active;
@@ -55,7 +55,7 @@ public sealed class CameraSession(IVideoSource source, ILogger<CameraSession> lo
             Volatile.Write(ref _failure, null);
             FrameProcessingPipeline? pipeline = null;
             pipeline = new FrameProcessingPipeline(() => Processor,
-                error => _ = Task.Run(() => HandleFailureAsync(pipeline!, error)));
+                error => _ = Task.Run(() => HandleFailureAsync(pipeline!, error)), output);
             Volatile.Write(ref _active, pipeline);
             try
             {
@@ -100,7 +100,7 @@ public sealed class CameraSession(IVideoSource source, ILogger<CameraSession> lo
     private async Task StopCoreAsync()
     {
         var pipeline = Interlocked.Exchange(ref _active, null);
-        if (pipeline is null) return;
+        if (pipeline is null) { if (output is not null) await output.StopAsync().ConfigureAwait(false); return; }
         // Close both handoffs and cancel processing before stopping the native source.
         var processingStopped = pipeline.StopAsync();
         try
@@ -108,7 +108,11 @@ public sealed class CameraSession(IVideoSource source, ILogger<CameraSession> lo
             // Callback draining may wait for a frame copy; never do that wait on the UI thread.
             await Task.Run(source.StopAsync).ConfigureAwait(false);
         }
-        finally { await processingStopped.ConfigureAwait(false); }
+        finally
+        {
+            await processingStopped.ConfigureAwait(false);
+            if (output is not null) await output.StopAsync().ConfigureAwait(false);
+        }
         var metrics = pipeline.Sample();
         logger.LogInformation("Capture stopped: {Captured} captured, {Processed} processed, {Presented} presented, {Dropped} application drops",
             metrics.Captured, metrics.Processed, metrics.Presented, metrics.Dropped);

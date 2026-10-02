@@ -42,6 +42,11 @@
     </WrapPanel>
     <TextBlock Text="{Binding Status}" TextWrapping="Wrap" Margin="0,5,0,5" AutomationProperties.AutomationId="BackgroundStatus"/>
    </StackPanel>
+   <WrapPanel Margin="0,8,0,0">
+    <Button Content="Start virtual camera" Command="{Binding StartVirtualCommand}" Padding="10,5"/>
+    <Button Content="Stop virtual camera" Command="{Binding StopVirtualCommand}" Padding="10,5" Margin="8,0,0,0"/>
+   </WrapPanel>
+   <TextBlock Text="{Binding VirtualStatus}" TextWrapping="Wrap" Margin="0,5,0,0" AutomationProperties.AutomationId="VirtualCameraStatus"/>
    <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
    <Button Content="Start Camera" Command="{Binding StartCommand}" Padding="20,8" MinWidth="140"/>
    <Button Content="Stop / Cancel" Command="{Binding StopCommand}" Padding="20,8" Margin="10,0,0,0" MinWidth="140"/>
