@@ -14,7 +14,19 @@ function Find-Element([string]$Value, [switch]$Id) {
     $property = [System.Windows.Automation.AutomationElement]::NameProperty
     if ($Id) { $property = [System.Windows.Automation.AutomationElement]::AutomationIdProperty }
     $condition = New-Object System.Windows.Automation.PropertyCondition($property, $Value)
-    return $script:window.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $condition)
+    if (-not $Id) {
+        $type = if ($Value -eq 'Processing') { [System.Windows.Automation.ControlType]::ComboBox } else { [System.Windows.Automation.ControlType]::Button }
+        $typeCondition = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, $type)
+        $condition = New-Object System.Windows.Automation.AndCondition($condition, $typeCondition)
+    }
+    $found = $script:window.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $condition)
+    if ($found) { return $found }
+    $owned = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ProcessIdProperty, $script:process.Id)
+    foreach ($appWindow in [System.Windows.Automation.AutomationElement]::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, $owned)) {
+        $found = $appWindow.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $condition)
+        if ($found) { return $found }
+    }
+    return $null
 }
 function Launch {
     $previous = $env:VEYLO_DATA_DIRECTORY
@@ -22,11 +34,16 @@ function Launch {
     try { $script:process = Start-Process -FilePath $ExecutablePath -WindowStyle Hidden -PassThru }
     finally { $env:VEYLO_DATA_DIRECTORY = $previous }
     $deadline = [DateTime]::UtcNow.AddSeconds(30)
+    $openedSettings = $false
     do {
         if ($script:process.HasExited) { throw 'App exited before readiness.' }
         $condition = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ProcessIdProperty, $script:process.Id)
         $script:window = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst([System.Windows.Automation.TreeScope]::Children, $condition)
         if ($script:window) {
+            if (-not $openedSettings) {
+                $settingsButton = Find-Element 'Settings'
+                if ($settingsButton) { $settingsButton.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); $openedSettings = $true }
+            }
             $refresh = Find-Element 'Refresh'
             if ($refresh -and $refresh.Current.IsEnabled) { return }
         }

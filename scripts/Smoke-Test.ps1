@@ -59,13 +59,26 @@ function Wait-Until([scriptblock]$Check, [string]$Description, [int]$Seconds = 2
     } while ([DateTime]::UtcNow -lt $deadline)
     throw "Timed out: $Description"
 }
+function Find-AppElement($condition) {
+    $found = $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $condition)
+    if ($found) { return $found }
+    $owned = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ProcessIdProperty, $process.Id)
+    foreach ($appWindow in [System.Windows.Automation.AutomationElement]::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, $owned)) {
+        $found = $appWindow.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $condition)
+        if ($found) { return $found }
+    }
+    return $null
+}
 function Find-Name([string]$Name) {
-    $condition = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty, $Name)
-    return $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $condition)
+    $nameCondition = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty, $Name)
+    $type = if ($Name -in @('Camera','Resolution and frame rate','Processing','Background','Theme')) { [System.Windows.Automation.ControlType]::ComboBox } else { [System.Windows.Automation.ControlType]::Button }
+    $typeCondition = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, $type)
+    $condition = New-Object System.Windows.Automation.AndCondition($nameCondition, $typeCondition)
+    return Find-AppElement $condition
 }
 function Find-Id([string]$Id) {
     $condition = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::AutomationIdProperty, $Id)
-    return $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $condition)
+    return Find-AppElement $condition
 }
 function Invoke-Button([string]$Name) {
     $button = Find-Name $Name
@@ -162,6 +175,7 @@ try {
         $script:window = [System.Windows.Automation.AutomationElement]::FromHandle($process.MainWindowHandle)
         return $null -ne $script:window
     } 'main window'
+    Invoke-Button 'Settings'
     Wait-Until { (Find-Name 'Refresh').Current.IsEnabled } 'device discovery'
     $result.DiscoveryStatus = (Find-Id 'CameraStatus').Current.Name
     $result.Camera = Selected-Name 'Camera'
@@ -213,9 +227,11 @@ try {
         if ($Backgrounds) {
             foreach ($model in @('AI background removal', 'RVM MobileNetV3')) {
                 foreach ($background in @('Solid', 'Blur', 'Image', 'Video')) {
+                    $choice = if ($background -eq 'Solid') { 'Color' } else { $background }
+                    Select-Item 'Background' { param($itemName) $itemName -eq $choice }
                     if ($background -eq 'Image') { Choose-BackgroundFile 'Choose image' $ImageBackground }
                     if ($background -eq 'Video') { Choose-BackgroundFile 'Choose video' $VideoBackground }
-                    Select-Item 'Background' { param($itemName) $itemName -eq $background }
+
                     $sample = Measure-Effect $model
                     $sample | Add-Member -NotePropertyName Background -NotePropertyValue $background
                     if ($sample.AveragePreviewFps -le 0) { throw 'Background effect stopped preview.' }

@@ -16,6 +16,7 @@ public sealed record UserSettings
     public string? ImagePath { get; init; }
     public string? VideoPath { get; init; }
     public bool AutoReconnect { get; init; } = true;
+    public AppTheme Theme { get; init; } = AppTheme.System;
 }
 
 public sealed class SettingsStore(string directory)
@@ -31,7 +32,7 @@ public sealed class SettingsStore(string directory)
             if (new FileInfo(path).Length > 64 * 1024) throw new InvalidDataException("Settings exceed 64 KiB.");
             var value = JsonSerializer.Deserialize<UserSettings>(File.ReadAllText(path))
                 ?? throw new InvalidDataException("Settings are empty.");
-            if (value.Version != 1 || !Enum.IsDefined(value.Background) || value.Blur is < 1 or > 20)
+            if (value.Version != 1 || !Enum.IsDefined(value.Background) || !Enum.IsDefined(value.Theme) || value.Blur is < 1 or > 20)
                 throw new InvalidDataException("Settings version or values are unsupported.");
             return value;
         }

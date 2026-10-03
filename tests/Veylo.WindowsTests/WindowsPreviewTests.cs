@@ -115,6 +115,101 @@ public sealed class WindowsPreviewTests
             throw new TimeoutException("Processed output was not published.");
     });
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task LiveSelectionRestartsCaptureAndFailureLeavesControlsUsable(bool fail)
+    {
+        await RunOnStaAsync(async () =>
+        {
+            var source = new SwitchingSource();
+            await using var session = new CameraSession(source, NullLogger<CameraSession>.Instance);
+            var vm = new MainViewModel(session, new PreviewRenderer(), NullLogger<MainViewModel>.Instance);
+            try
+            {
+                await vm.InitializeAsync();
+                vm.StartCommand.Execute(null);
+                await WaitUntilAsync(() => session.IsRunning && vm.CanChangeCapture);
+                Assert.False(vm.StartCommand.CanExecute(null));
+                vm.SelectedProcessor = VideoProcessors.Grayscale;
+                vm.SelectedMode = source.Modes[1];
+                await WaitUntilAsync(() => vm.CanChangeCapture);
+                Assert.Equal(2, source.Starts);
+                Assert.Equal(source.Modes[1], source.CurrentMode);
+                Assert.Same(VideoProcessors.Grayscale, vm.SelectedProcessor);
+                source.FailStart = fail;
+                vm.SelectedCamera = source.Devices[1];
+                await WaitUntilAsync(() => vm.CanChangeCapture);
+                Assert.Equal(3, source.Starts);
+                Assert.Equal(source.Devices[1], source.CurrentDevice);
+                Assert.Equal(!fail, session.IsRunning);
+                Assert.Equal(fail, vm.StartCommand.CanExecute(null));
+                if (fail) Assert.Contains("Test camera busy", vm.Status);
+            }
+            finally { await vm.CloseAsync(); }
+        });
+    }
+
+    [Fact]
+    public async Task StopCancelsLiveCameraChangeWithoutRestarting()
+    {
+        await RunOnStaAsync(async () =>
+        {
+            var source = new SwitchingSource();
+            await using var session = new CameraSession(source, NullLogger<CameraSession>.Instance);
+            var vm = new MainViewModel(session, new PreviewRenderer(), NullLogger<MainViewModel>.Instance);
+            try
+            {
+                await vm.InitializeAsync();
+                vm.StartCommand.Execute(null);
+                await WaitUntilAsync(() => session.IsRunning && vm.CanChangeCapture);
+                source.BlockModes = true;
+                vm.SelectedCamera = source.Devices[1];
+                await source.ReadingModes.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                Assert.False(vm.CanChangeCapture);
+                await vm.StopAsync();
+                Assert.False(session.IsRunning);
+                Assert.Equal(1, source.Starts);
+                Assert.True(vm.CanChangeCapture);
+            }
+            finally { await vm.CloseAsync(); }
+        });
+    }
+
+    private static async Task WaitUntilAsync(Func<bool> ready)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        while (!ready()) await Task.Delay(10, timeout.Token);
+    }
+
+    private sealed class SwitchingSource : IVideoSource
+    {
+        public CameraDevice[] Devices { get; } = [new("one", "One", "color"), new("two", "Two", "color")];
+        public CameraMode[] Modes { get; } = [new(1280, 720, 30, 1, "BGRA8"), new(640, 480, 30, 1, "BGRA8")];
+        public CameraDevice? CurrentDevice;
+        public CameraMode? CurrentMode;
+        public int Starts;
+        public bool FailStart, BlockModes;
+        private bool _running;
+        public TaskCompletionSource ReadingModes { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public Task<IReadOnlyList<CameraDevice>> GetDevicesAsync(CancellationToken token) => Task.FromResult<IReadOnlyList<CameraDevice>>(Devices);
+        public async Task<IReadOnlyList<CameraMode>> GetModesAsync(CameraDevice device, CancellationToken token)
+        {
+            Assert.False(_running);
+            if (BlockModes) { ReadingModes.TrySetResult(); await Task.Delay(Timeout.Infinite, token); }
+            return Modes;
+        }
+        public Task StartAsync(CameraDevice device, CameraMode mode, Action<VideoFrame> receive, Action<Exception> failed, CancellationToken token)
+        {
+            Assert.False(_running);
+            Starts++; CurrentDevice = device; CurrentMode = mode;
+            if (FailStart) throw new InvalidOperationException("Test camera busy");
+            _running = true;
+            return Task.CompletedTask;
+        }
+        public Task StopAsync() { _running = false; return Task.CompletedTask; }
+    }
+
     private sealed class RecordingFlip : IVideoProcessor
     {
         public string Name => "Flip with thread observation";

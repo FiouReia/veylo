@@ -7,6 +7,14 @@ public partial class MainWindow : Window
 {
     private readonly MainViewModel _viewModel;
     private bool _closing, _closed;
+    private SettingsWindow? _settings;
+    private void OpenSettings(object sender, RoutedEventArgs args)
+    {
+        if (_settings is not null) { _settings.Activate(); return; }
+        _settings = new SettingsWindow(_viewModel) { Owner = this };
+        _settings.Closed += (_, _) => { _settings = null; if (!_closing) SettingsButton.Focus(); };
+        _settings.Show();
+    }
     public MainWindow(MainViewModel viewModel)
     {
         InitializeComponent();

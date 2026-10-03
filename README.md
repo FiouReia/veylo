@@ -10,7 +10,7 @@ The UI supports camera/mode selection, live processor switching, start/stop/rest
 
 ## Current status
 
-Milestone 7 adds saved preferences, bounded camera reconnect, safe startup after a crash, diagnostic collection and versioned per-user installation. See [reliability and installation](docs/HARDENING.md). Virtual-camera output retains explicit start/stop controls and failure isolation. Both AI models, all four backgrounds, DirectML and explicit CPU choices remain available. Release builds with zero warnings/errors; 92 automated tests pass. FFmpeg and Chrome received the real virtual-camera test pattern; live capture/output switching and cleanup passed. Provider traces verify actual GPU execution and image diagnostics compare CPU/GPU output. Live switching, stop/restart and close passed on Windows 10 with an Iriun software camera; physical-camera/Windows 11 acceptance remains outstanding.
+Milestone 7 adds saved preferences, bounded camera reconnect, safe startup after a crash, diagnostic collection and versioned per-user installation. See [reliability and installation](docs/HARDENING.md). Virtual-camera output retains explicit start/stop controls and failure isolation. Both AI models, all four backgrounds, DirectML and explicit CPU choices remain available. Release builds with zero warnings/errors; 98 automated tests pass. FFmpeg and Chrome received the real virtual-camera test pattern; live capture/output switching and cleanup passed. Provider traces verify actual GPU execution and image diagnostics compare CPU/GPU output. Live switching, stop/restart and close passed on Windows 10 with an Iriun software camera; physical-camera/Windows 11 acceptance remains outstanding.
 
 The Milestone 4 baseline on the available Quadro RTX 4000 measured **18.73 ms/frame for PP-HumanSeg** and **66.58 ms/frame for RVM** with DirectML, versus 26.89 and 159.52 ms on the same runtime's CPU path. Live RVM measured about 31 ms processing and 14.4 FPS preview, limited by the source's delivered rate. The different static/live results are reported separately; end-to-end 30 FPS is not established. See [acceleration details](docs/GPU.md), [measurements](docs/PERFORMANCE.md) and [model setup](docs/MODEL.md).
 
@@ -41,12 +41,12 @@ dotnet run --project src/Veylo.App -c Release --no-build
 
 Or launch `src\Veylo.App\bin\Release\net10.0-windows10.0.19041.0\Veylo.App.exe` after building.
 
-1. Choose a camera and one of its advertised modes. Reading modes briefly opens and releases the device.
+1. Choose a camera on the main screen and a supported resolution in **Settings → Camera**. Reading modes briefly opens and releases the device.
 2. Select **Start Camera**. The preview and metrics should update.
-3. Select **AI background removal** (PP-HumanSeg) or **RVM MobileNetV3** under Processing. These try DirectML; diagnostics show the actual provider or CPU fallback. Entries ending in **(CPU)** force CPU execution. First use loads the model on the background worker. You can switch processors without restarting capture.
-4. Choose **Solid**, **Blur**, **Image** or **Video** under Background. Apply a hex color, adjust blur strength, or choose a local file. Video loops silently at 640×360 / 15 FPS. See [background setup and limits](docs/BACKGROUNDS.md).
+3. Select **AI background removal** (PP-HumanSeg) or **RVM MobileNetV3** in **Settings → AI Processing**. These try DirectML; diagnostics show the actual provider or CPU fallback. Entries ending in **(CPU)** force CPU execution. First use loads the model on the background worker. You can switch processors without restarting capture.
+4. Choose **None**, **Color**, **Blur**, **Image** or **Video** under Background. Only relevant controls are shown; selecting an effect enables AI processing. Apply a hex color, adjust blur strength, or choose a local file. Video loops silently at 640×360 / 15 FPS. See [background setup and limits](docs/BACKGROUNDS.md).
 5. Optionally select **Start virtual camera**, then choose **Veylo Camera** in the consumer. Run `scripts/Setup-VirtualCamera.ps1` once first. Output is 1280×720 / nominal 30 FPS; repeated frames do not increase actual processing FPS. **Stop virtual camera** leaves preview running. See [setup, compatibility and uninstall](docs/VIRTUAL-CAMERA.md).
-6. Select **Stop / Cancel** before changing camera/mode. This also stops virtual output. The selected processor persists on restart; temporal mask history resets. Start virtual output explicitly again if needed.
+6. You can change camera or mode while live; capture briefly restarts with the new selection. Controls are disabled only during the transition. Changing camera/mode stops virtual output; start it again explicitly. **Stop / Cancel** also cancels an in-progress change. The selected processor persists on restart; temporal mask history resets. Start virtual output explicitly again if needed.
 7. Close the window to release capture, output, worker and native model resources.
 
 The default mode prefers approximately 30 FPS and 1280×720 among advertised modes; advertised FPS is not a delivery guarantee. PP-HumanSeg performs coarse person segmentation; RVM predicts a continuous alpha matte. Background effects apply only to the AI processors.
@@ -54,6 +54,10 @@ The default mode prefers approximately 30 FPS and 1280×720 among advertised mod
 RVM preserves continuous alpha and temporal model memory. Both providers use the same maximum 512-pixel input side; the preview keeps the selected camera resolution, with detail limited by inference resolution. PP-HumanSeg remains the faster option. RVM's GPL-3.0 license is retained separately in `models/RVM.LICENSE.txt`; see [model details](docs/MODEL.md).
 
 The virtual-camera component is already verified on Windows 10 with FFmpeg DirectShow and Chrome. It is a current-user 64-bit desktop compatibility path, named **Veylo Camera**, not a native branded Windows 11 device. OBS Studio itself need not run. Teams/Zoom/Discord and Windows 11 remain unverified.
+
+## Desktop interface
+
+The gear **Settings** button groups Appearance, Camera, AI Processing, Virtual Camera and Advanced diagnostics. Choose **System**, **Light** or **Dark** under Appearance; the choice is remembered. The main screen keeps the preview, input, contextual backgrounds and capture/output actions prominent. See [UI design and verification](docs/UI-REDESIGN.md).
 
 ## Diagnostics and troubleshooting
 

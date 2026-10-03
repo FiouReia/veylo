@@ -22,6 +22,40 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private UserSettings _saved = new();
     private UserSettings? _lastSaved;
     private bool _initialized;
+    private readonly ThemeService? _themeService;
+    private AppTheme _selectedTheme;
+    private IVideoProcessor? _lastAiProcessor;
+    public AppTheme[] Themes { get; } = Enum.GetValues<AppTheme>();
+    public AppTheme SelectedTheme
+    {
+        get => _selectedTheme;
+        set { if (_selectedTheme == value) return; _selectedTheme = value; _themeService?.Apply(value); Changed(); SaveSettings(); }
+    }
+    public string[] BackgroundEffects { get; } = ["None", "Blur", "Color", "Image", "Video"];
+    public bool IsAiSelected => SelectedProcessor is Veylo.AI.BackgroundRemovalProcessor or Veylo.AI.RvmProcessor;
+    public string BackgroundEffect
+    {
+        get => !IsAiSelected ? "None" : Backgrounds.Kind == BackgroundKind.Solid ? "Color" : Backgrounds.Kind.ToString();
+        set
+        {
+            if (!BackgroundEffects.Contains(value) || value == BackgroundEffect) return;
+            if (value == "None") SelectedProcessor = VideoProcessors.Original;
+            else
+            {
+                var kind = value == "Color" ? BackgroundKind.Solid : Enum.Parse<BackgroundKind>(value);
+                Backgrounds.Kind = kind;
+                if (!IsAiSelected && (_lastAiProcessor ?? Processors.FirstOrDefault(p => p is Veylo.AI.BackgroundRemovalProcessor or Veylo.AI.RvmProcessor)) is { } processor)
+                    SelectedProcessor = processor;
+            }
+            Changed();
+        }
+    }
+    public string CameraState => _stopping ? "Stopping camera" : _busy ? "Updating camera" : _session.IsRunning ? "Camera active" : !string.IsNullOrEmpty(ActionMessage) ? "Needs attention" : SelectedCamera is null ? "No camera" : "Ready";
+    public string ProcessingState => IsAiSelected ? "AI · " + SelectedProcessor.Name : SelectedProcessor.Name;
+    public string VirtualState => _output.IsRunning ? "Virtual camera active" : "Virtual camera off";
+    public string CompactMetrics { get; private set; } = "Preview off";
+    public string ActionMessage { get; private set; } = "";
+    public string OutputMessage { get; private set; } = "";
     private long _lastCaptured, _lastCaptureChange;
     public string StartupNotice { get; private set; } = "";
     public bool AutoReconnect { get; set; } = true;
@@ -45,6 +79,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public string Status { get => _status; private set { _status = value; Changed(); } }
     public string Metrics { get => _metrics; private set { _metrics = value; Changed(); } }
     public bool CanSelect => !_busy && !_stopping && !_session.IsRunning && !_closing;
+    public bool CanChangeCapture => !_busy && !_stopping && !_closing && !_outputBusy;
     public bool CanSelectProcessor => !_closing;
     public BackgroundControls Backgrounds { get; }
     public IReadOnlyList<IVideoProcessor> Processors { get; }
@@ -55,6 +90,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
         {
             if (value is null || _closing || ReferenceEquals(value, _session.Processor)) return;
             _session.SelectProcessor(value);
+            if (IsAiSelected) _lastAiProcessor = value;
+            Changed(nameof(BackgroundEffect)); Changed(nameof(ProcessingState)); Changed(nameof(IsAiSelected));
             UpdateBackgroundActivity();
             Changed();
         }
@@ -64,16 +101,42 @@ public sealed class MainViewModel : INotifyPropertyChanged
         get => _selectedCamera;
         set
         {
-            if (Equals(_selectedCamera, value)) return;
+            if (Equals(_selectedCamera, value) || !CanChangeCapture || value is null || !Cameras.Contains(value)) return;
+            var restart = _session.IsRunning;
             _selectedCamera = value;
             Changed();
-            if (CanSelect) _ = RunOperationAsync(LoadModesAsync);
+            _ = RunOperationAsync(token => ChangeCaptureAsync(restart, true, token));
         }
     }
     public CameraMode? SelectedMode
     {
         get => _selectedMode;
-        set { _selectedMode = value; Changed(); NotifyCommands(); }
+        set
+        {
+            if (Equals(_selectedMode, value) || !CanChangeCapture || value is null || !Modes.Contains(value)) return;
+            var restart = _session.IsRunning;
+            SetSelectedMode(value);
+            if (restart) _ = RunOperationAsync(token => ChangeCaptureAsync(true, false, token));
+        }
+    }
+    private void SetSelectedMode(CameraMode? value)
+    { _selectedMode = value; Changed(nameof(SelectedMode)); NotifyCommands(); }
+
+    private async Task ChangeCaptureAsync(bool restart, bool loadModes, CancellationToken token)
+    {
+        if (restart)
+        {
+            Status = "Applying camera selection…";
+            ClearPreview();
+            await Backgrounds.StopAsync();
+            await _session.StopAsync();
+            await _output.StopAsync();
+            VirtualStatus = "Virtual output is off after changing camera settings. Start it again when ready.";
+        }
+        token.ThrowIfCancellationRequested();
+        if (loadModes) await LoadModesAsync(token);
+        token.ThrowIfCancellationRequested();
+        if (restart) await StartAsync(token);
     }
     public AsyncCommand RefreshCommand { get; }
     public AsyncCommand ReloadModesCommand { get; }
@@ -82,7 +145,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     public MainViewModel(CameraSession session, PreviewRenderer renderer, ILogger<MainViewModel> logger,
         IReadOnlyList<IVideoProcessor>? processors = null, BackgroundControls? backgrounds = null, VideoOutput? output = null,
-        SettingsStore? settingsStore = null, RunState? runState = null)
+        SettingsStore? settingsStore = null, RunState? runState = null, ThemeService? themeService = null)
     {
         Backgrounds = backgrounds ?? new BackgroundControls(new BackgroundState());
         Processors = processors ?? VideoProcessors.All;
@@ -92,6 +155,10 @@ public sealed class MainViewModel : INotifyPropertyChanged
         _output = output ?? new VideoOutput();
         _settingsStore = settingsStore;
         _saved = settingsStore?.Load() ?? new();
+        _themeService = themeService;
+        _selectedTheme = _saved.Theme;
+        _themeService?.Apply(_selectedTheme);
+        Backgrounds.PropertyChanged += OnBackgroundChanged;
         AutoReconnect = _saved.AutoReconnect;
         if (runState?.PreviousRunUnclean == true)
         {
@@ -99,6 +166,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         }
         else if (Processors.FirstOrDefault(item => item.Name == _saved.Processor) is { } processor)
             _session.SelectProcessor(processor);
+        if (IsAiSelected) _lastAiProcessor = SelectedProcessor;
         if (settingsStore?.Warning is { } warning) StartupNotice += " " + warning;
         StartVirtualCommand = new(StartVirtualAsync, () => !_closing && !_busy && !_stopping && !_outputBusy && _session.IsRunning && !_output.IsRunning, OutputError);
         StopVirtualCommand = new(StopVirtualAsync, () => !_closing && !_outputBusy && _output.IsRunning, OutputError);
@@ -115,13 +183,15 @@ public sealed class MainViewModel : INotifyPropertyChanged
         await RefreshAsync(token);
         _initialized = true;
     });
+    private void OnBackgroundChanged(object? sender, PropertyChangedEventArgs args)
+    { if (args.PropertyName == nameof(BackgroundControls.Kind)) Changed(nameof(BackgroundEffect)); }
     private void SaveSettings()
     {
         if (!_initialized || _settingsStore is null) return;
         var settings = Backgrounds.CaptureSettings(_saved with
         {
             CameraId = SelectedCamera?.Id ?? _saved.CameraId,
-            Mode = SelectedMode ?? _saved.Mode, Processor = SelectedProcessor.Name, AutoReconnect = AutoReconnect
+            Mode = SelectedMode ?? _saved.Mode, Processor = SelectedProcessor.Name, AutoReconnect = AutoReconnect, Theme = SelectedTheme
         });
         if (settings == _lastSaved) return;
         try { _settingsStore.Save(settings); _saved = settings; _lastSaved = settings; }
@@ -130,6 +200,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     }
     private async Task StartVirtualAsync()
     {
+        OutputMessage = ""; Changed(nameof(OutputMessage));
         _outputBusy = true; NotifyCommands();
         try
         {
@@ -151,6 +222,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     }
     private void OutputError(Exception error)
     {
+        OutputMessage = error.Message; Changed(nameof(OutputMessage));
         _lastOutputFailure = error;
         VirtualStatus = "Virtual output: " + error.Message + " Local preview is unaffected.";
         _logger.LogWarning(error, "Virtual output failed; capture continues"); NotifyCommands();
@@ -175,6 +247,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     }
     private async Task ExecuteOperationAsync(Func<CancellationToken, Task> operation)
     {
+        ActionMessage = ""; Changed(nameof(ActionMessage));
         _busy = true;
         using var cancellation = new CancellationTokenSource();
         _operationCancellation = cancellation;
@@ -205,7 +278,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     {
         Modes = [];
         Changed(nameof(Modes));
-        SelectedMode = null;
+        SetSelectedMode(null);
         if (SelectedCamera is null)
         {
             Status = "No color camera found. Connect a camera, enable Windows camera access, then Refresh.";
@@ -214,9 +287,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
         Status = "Reading supported modes (briefly opens camera)…";
         Modes = await _session.GetModesAsync(SelectedCamera, token);
         Changed(nameof(Modes));
-        SelectedMode = (SelectedCamera.Id == _saved.CameraId ? Modes.FirstOrDefault(mode => mode == _saved.Mode) : null)
+        SetSelectedMode((SelectedCamera.Id == _saved.CameraId ? Modes.FirstOrDefault(mode => mode == _saved.Mode) : null)
             ?? Modes.OrderBy(mode => Math.Abs(mode.FramesPerSecond - 30))
-            .ThenBy(mode => Math.Abs((long)mode.Width * mode.Height - 1280L * 720)).FirstOrDefault();
+            .ThenBy(mode => Math.Abs((long)mode.Width * mode.Height - 1280L * 720)).FirstOrDefault());
         Status = Modes.Count > 0 ? "Ready. Choose a supported mode and start the camera." : "No supported color modes. Try another camera.";
     }
 
@@ -291,6 +364,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
         SampleOutput();
         if (_session.SampleMetrics() is { } metrics)
         {
+            CompactMetrics = $"{metrics.PreviewFps:0.0} preview FPS · {metrics.MeanLatencyMs:0} ms to preview";
+            Changed(nameof(CompactMetrics));
             if (metrics.Captured != _lastCaptured)
             { _lastCaptured = metrics.Captured; _lastCaptureChange = Stopwatch.GetTimestamp(); }
             else if (!_busy && !_stopping && Stopwatch.GetElapsedTime(_lastCaptureChange).TotalSeconds >= 10)
@@ -342,6 +417,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         if (_rendering) CompositionTarget.Rendering -= Render;
         _rendering = false;
         _renderer.Clear();
+        CompactMetrics = "Preview off"; Changed(nameof(CompactMetrics));
         Changed(nameof(Preview));
     }
 
@@ -351,6 +427,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         _closing = true;
         _timer.Stop();
         _timer.Tick -= OnMetrics;
+        Backgrounds.PropertyChanged -= OnBackgroundChanged;
         _operationCancellation?.Cancel();
         ClearPreview();
         NotifyCommands();
@@ -370,11 +447,14 @@ public sealed class MainViewModel : INotifyPropertyChanged
             VideoProcessingException => $"{error.Message} Choose Original or another processor, then Start Camera to retry.",
             _ => $"{error.Message} If the camera is busy, close other camera apps; then Refresh or Reload modes."
         };
+        ActionMessage = Status; Changed(nameof(ActionMessage));
         NotifyCommands();
     }
     private void NotifyCommands()
     {
         Changed(nameof(CanSelect));
+        Changed(nameof(CanChangeCapture));
+        Changed(nameof(CameraState)); Changed(nameof(VirtualState));
         Changed(nameof(CanSelectProcessor));
         RefreshCommand?.Notify(); ReloadModesCommand?.Notify(); StartCommand?.Notify(); StopCommand?.Notify();
         StartVirtualCommand?.Notify(); StopVirtualCommand?.Notify();

@@ -46,6 +46,7 @@ public partial class App : System.Windows.Application
             services.AddSingleton<IVideoProcessor>(provider => new RvmProcessor(new RvmModel(
                 Path.Combine(AppContext.BaseDirectory, "Models", RvmModel.FileName)), "RVM MobileNetV3 (CPU)", provider.GetRequiredService<BackgroundState>()));
             services.AddSingleton<PreviewRenderer>();
+            services.AddSingleton(_ => new ThemeService(Resources, Dispatcher));
             services.AddSingleton<MainViewModel>();
             services.AddSingleton<MainWindow>();
             _services = services.BuildServiceProvider();

@@ -1,0 +1,39 @@
+<Window x:Class="Veylo.App.SettingsWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Style="{StaticResource {x:Type Window}}" Title="Veylo Settings" Width="620" Height="740" MinWidth="480" MinHeight="480" WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+ <DockPanel Margin="24">
+  <Grid DockPanel.Dock="Top" Margin="0,0,0,16"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+   <TextBlock Text="Settings" FontSize="24" FontWeight="SemiBold"/><Button Grid.Column="1" Content="Done" Click="CloseSettings" IsCancel="True" AutomationProperties.Name="Close settings"/>
+  </Grid>
+  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+   <StackPanel Margin="0,0,14,16">
+    <TextBlock Text="General" Style="{StaticResource SectionTitle}"/>
+    <TextBlock Text="Your preferences are remembered automatically. Camera capture and virtual output always start off." Style="{StaticResource MutedText}"/>
+    <TextBlock Text="Appearance" Style="{StaticResource SectionTitle}"/>
+    <Label Content="Theme:" Target="{Binding ElementName=ThemePicker}"/>
+    <ComboBox x:Name="ThemePicker" ItemsSource="{Binding Themes}" SelectedItem="{Binding SelectedTheme}" AutomationProperties.Name="Theme"/>
+    <TextBlock Text="System follows your Windows app appearance." Style="{StaticResource MutedText}" Margin="0,6,0,0"/>
+    <TextBlock Text="Camera" Style="{StaticResource SectionTitle}"/>
+    <Label Content="Resolution and frame rate:" Target="{Binding ElementName=ModePicker}"/>
+    <ComboBox x:Name="ModePicker" ItemsSource="{Binding Modes}" SelectedItem="{Binding SelectedMode}" DisplayMemberPath="DisplayName" IsEnabled="{Binding CanChangeCapture}" AutomationProperties.Name="Resolution and frame rate"/>
+    <TextBlock Text="Changing input or resolution while live briefly restarts capture and turns virtual output off." Style="{StaticResource MutedText}" Margin="0,6,0,10"/>
+    <WrapPanel><Button Content="Refresh" Command="{Binding RefreshCommand}" Margin="0,0,8,0"/><Button Content="Reload modes" Command="{Binding ReloadModesCommand}"/></WrapPanel>
+    <TextBlock Text="Stop capture before refreshing devices or reloading supported modes." Style="{StaticResource MutedText}" Margin="0,6,0,8"/>
+    <CheckBox IsChecked="{Binding AutoReconnect}" Content="Reconnect the same camera after a disconnect" ToolTip="Up to five attempts. Stop / Cancel ends recovery."/>
+    <TextBlock Text="AI Processing" Style="{StaticResource SectionTitle}"/>
+    <Label Content="Processing model or original-camera effect" Target="{Binding ElementName=ProcessorPicker}"/>
+    <ComboBox x:Name="ProcessorPicker" ItemsSource="{Binding Processors}" SelectedItem="{Binding SelectedProcessor}" DisplayMemberPath="Name" IsEnabled="{Binding CanSelectProcessor}" AutomationProperties.Name="Processing"/>
+    <TextBlock Text="AI background removal is the faster model. RVM refines edges and fine detail. CPU entries bypass GPU acceleration. Original, Flip and Grayscale remain available here." Style="{StaticResource MutedText}" Margin="0,6,0,0"/>
+    <TextBlock Text="Virtual Camera" Style="{StaticResource SectionTitle}"/>
+    <TextBlock Text="Start virtual camera in the main window, then choose Veylo Camera in your meeting app. The optional camera component must be installed first." Style="{StaticResource MutedText}"/>
+    <TextBlock Text="{Binding VirtualStatus}" TextWrapping="Wrap" Margin="0,8,0,0" AutomationProperties.AutomationId="VirtualCameraStatus"/>
+    <TextBlock Text="Advanced" Style="{StaticResource SectionTitle}"/>
+    <TextBlock Text="Live performance" FontWeight="SemiBold" Margin="0,0,0,8"/>
+    <TextBlock Text="{Binding Metrics}" TextWrapping="Wrap" AutomationProperties.AutomationId="CameraMetrics"/>
+    <TextBlock Text="Callback-to-preview latency excludes camera transport and display scanout. FPS counts new app frames; consumer delivery can repeat frames." Style="{StaticResource MutedText}" Margin="0,8,0,14"/>
+    <TextBlock Text="Application details" FontWeight="SemiBold" Margin="0,0,0,8"/>
+    <TextBlock Text="{Binding Status}" TextWrapping="Wrap" AutomationProperties.AutomationId="CameraStatus"/>
+    <TextBlock Text="{Binding Backgrounds.Status}" TextWrapping="Wrap" Margin="0,8,0,0" AutomationProperties.AutomationId="BackgroundStatus"/>
+   </StackPanel>
+  </ScrollViewer>
+ </DockPanel>
+</Window>

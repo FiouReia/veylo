@@ -1,0 +1,24 @@
+<UserControl x:Class="Veylo.App.BackgroundOptions" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+ <Grid MinHeight="36">
+  <Grid.Resources><Style x:Key="Context" TargetType="StackPanel"><Setter Property="Visibility" Value="Collapsed"/></Style></Grid.Resources>
+  <StackPanel Orientation="Horizontal">
+   <StackPanel.Style><Style TargetType="StackPanel" BasedOn="{StaticResource Context}"><Style.Triggers><DataTrigger Binding="{Binding BackgroundEffect}" Value="Color"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></StackPanel.Style>
+   <TextBox Text="{Binding Backgrounds.ColorText, UpdateSourceTrigger=PropertyChanged}" Width="100" AutomationProperties.Name="Background color" ToolTip="Hex color, for example #205080"/>
+   <Button Content="Apply color" Command="{Binding Backgrounds.ColorCommand}" Margin="8,0,0,0"/>
+  </StackPanel>
+  <StackPanel Orientation="Horizontal">
+   <StackPanel.Style><Style TargetType="StackPanel" BasedOn="{StaticResource Context}"><Style.Triggers><DataTrigger Binding="{Binding BackgroundEffect}" Value="Blur"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></StackPanel.Style>
+   <TextBlock Text="Strength" VerticalAlignment="Center" Margin="0,0,8,0" Style="{StaticResource MutedText}"/>
+   <Slider Value="{Binding Backgrounds.BlurRadius}" Minimum="1" Maximum="20" TickFrequency="1" IsSnapToTickEnabled="True" Width="150" VerticalAlignment="Center" AutomationProperties.Name="Blur strength"/>
+  </StackPanel>
+  <Button Content="Choose image" Command="{Binding Backgrounds.ImageCommand}" HorizontalAlignment="Left">
+   <Button.Style><Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding BackgroundEffect}" Value="Image"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></Button.Style>
+  </Button>
+  <Button Content="Choose video" Command="{Binding Backgrounds.VideoCommand}" HorizontalAlignment="Left">
+   <Button.Style><Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding BackgroundEffect}" Value="Video"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></Button.Style>
+  </Button>
+  <TextBlock Text="Your original scene" VerticalAlignment="Center" Foreground="{DynamicResource TextMuted}">
+   <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding BackgroundEffect}" Value="None"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
+  </TextBlock>
+ </Grid>
+</UserControl>
