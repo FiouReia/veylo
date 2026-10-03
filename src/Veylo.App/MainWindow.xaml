@@ -1,7 +1,7 @@
 <Window x:Class="Veylo.App.MainWindow"
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:Veylo.App"
- Style="{StaticResource {x:Type Window}}" Title="Veylo — Live Camera" Width="1080" Height="820" MinWidth="740" MinHeight="620">
+ Style="{StaticResource {x:Type Window}}" Title="Veylo Live Camera" Width="1080" Height="820" MinWidth="740" MinHeight="620">
  <Window.Resources>
   <Style x:Key="Notice" TargetType="TextBlock" BasedOn="{StaticResource MutedText}">
    <Setter Property="Margin" Value="0,6,0,0"/><Style.Triggers><Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed"/></Trigger></Style.Triggers>
