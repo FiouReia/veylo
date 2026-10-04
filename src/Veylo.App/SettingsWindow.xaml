@@ -26,6 +26,16 @@
     <TextBlock Text="Virtual Camera" Style="{StaticResource SectionTitle}"/>
     <TextBlock Text="Start virtual camera in the main window, then choose Veylo Camera in your meeting app. The optional camera component must be installed first." Style="{StaticResource MutedText}"/>
     <TextBlock Text="{Binding VirtualStatus}" TextWrapping="Wrap" Margin="0,8,0,0" AutomationProperties.AutomationId="VirtualCameraStatus"/>
+    <TextBlock Text="Photo and recording" Style="{StaticResource SectionTitle}"/>
+    <Label Content="Photo folder:" Target="{Binding ElementName=PhotoFolder}"/>
+    <TextBox x:Name="PhotoFolder" Text="{Binding Capture.PhotoDirectory, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Photo folder"/>
+    <Label Content="Video folder:" Target="{Binding ElementName=VideoFolder}"/>
+    <TextBox x:Name="VideoFolder" Text="{Binding Capture.VideoDirectory, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Video folder"/>
+    <Label Content="Recording frame rate:" Target="{Binding ElementName=RecordingRate}"/>
+    <ComboBox x:Name="RecordingRate" ItemsSource="{Binding Capture.FrameRates}" SelectedItem="{Binding Capture.FrameRate}" AutomationProperties.Name="Recording frame rate"/>
+    <CheckBox Content="High quality recording (larger files)" IsChecked="{Binding Capture.HighQuality}" Margin="0,8,0,8"/>
+    <TextBlock Text="Photos use PNG. None preserves transparency; Original keeps the camera background. MP4 recordings are silent and use a dark background for transparent areas. Recording settings apply to the next recording. Stopping or changing the camera finishes the current video." Style="{StaticResource MutedText}"/>
+    <TextBlock Text="{Binding Capture.Diagnostics}" TextWrapping="Wrap" Margin="0,8,0,0"/>
     <TextBlock Text="Advanced" Style="{StaticResource SectionTitle}"/>
     <TextBlock Text="Live performance" FontWeight="SemiBold" Margin="0,0,0,8"/>
     <TextBlock Text="{Binding Metrics}" TextWrapping="Wrap" AutomationProperties.AutomationId="CameraMetrics"/>

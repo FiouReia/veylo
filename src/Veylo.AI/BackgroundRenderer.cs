@@ -27,7 +27,7 @@ public sealed class BackgroundRenderer
     private readonly BgraResizer _downsample = new(), _resize = new();
     public BackgroundSurface Render(VideoFrame frame, BackgroundSelection selection, CancellationToken token)
     {
-        if (selection.Kind == BackgroundKind.Solid) return new([], selection.Color | 0xff000000);
+        if (selection.Kind is BackgroundKind.Solid or BackgroundKind.Transparent) return new([], selection.Color | 0xff000000);
         ResizeStorage(ref _output, frame.Width * frame.Height);
         if (selection.Kind == BackgroundKind.Blur)
         {

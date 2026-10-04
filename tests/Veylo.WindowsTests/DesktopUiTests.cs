@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -32,7 +32,7 @@ public sealed class DesktopUiTests
     }
 
     [Fact]
-    public async Task ContextualBackgroundRestoresAiAndNonePreservesChosenBackground()
+    public async Task ContextualBackgroundRestoresAiAndNoneSelectsTransparency()
     {
         await OnSta(async () =>
         {
@@ -42,18 +42,18 @@ public sealed class DesktopUiTests
                 [.. VideoProcessors.All, processor]);
             try
             {
-                Assert.Equal("None", vm.BackgroundEffect);
+                Assert.Equal("Original", vm.BackgroundEffect);
                 vm.BackgroundEffect = "Blur";
                 Assert.Same(processor, vm.SelectedProcessor);
                 Assert.Equal(BackgroundKind.Blur, vm.Backgrounds.Kind);
                 vm.BackgroundEffect = "None";
-                Assert.Same(VideoProcessors.Original, vm.SelectedProcessor);
-                Assert.Equal(BackgroundKind.Blur, vm.Backgrounds.Kind);
+                Assert.Same(processor, vm.SelectedProcessor);
+                Assert.Equal(BackgroundKind.Transparent, vm.Backgrounds.Kind);
                 vm.BackgroundEffect = "Color";
                 Assert.Same(processor, vm.SelectedProcessor);
                 Assert.Equal(BackgroundKind.Solid, vm.Backgrounds.Kind);
                 vm.SelectedProcessor = VideoProcessors.Grayscale;
-                Assert.Equal("None", vm.BackgroundEffect);
+                Assert.Equal("Original", vm.BackgroundEffect);
                 Assert.Contains("Grayscale", vm.ProcessingState);
             }
             finally { await vm.CloseAsync(); }

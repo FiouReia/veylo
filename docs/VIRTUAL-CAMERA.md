@@ -42,7 +42,7 @@ Output errors, including initialization, writes and disposal, are recorded separ
 
 The Windows sink converts top-down BGRA to limited-range BT.601 NV12, averages 2×2 chroma samples, and publishes into the `OBSVirtualCamVideo` named memory mapping. There are three protocol slots. Header offsets and alignment follow the pinned [OBS queue implementation](https://github.com/obsproject/obs-studio/blob/32.2.2/shared/obs-shared-memory-queue/shared-memory-queue.c). The complete slot is copied before its read index and Ready state are published. Timestamp metadata uses monotonic nanoseconds; the provider assigns consumer delivery timestamps at its 100-nanosecond frame interval. Stop marks the map Stopping before closing handles. This is a CPU-copy pipeline, not shared GPU textures.
 
-The mapping is local to the Windows session with default user access. Veylo does not save camera frames or send them to a network service. Once output is enabled, local camera consumers can read processed frames; those applications control any subsequent recording or transmission.
+The mapping is local to the Windows session with default user access. Veylo saves processed photos/videos only when you use its capture commands; it does not send frames to a network service. Once output is enabled, local camera consumers can read processed frames; those applications control any subsequent recording or transmission.
 
 ## Provenance and license
 

@@ -47,6 +47,21 @@ public sealed class BackgroundRemovalTests
         Assert.Equal(255, frame.Buffer[3]);
     }
 
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(.5f, 128)]
+    [InlineData(1, 255)]
+    public void TransparentOutputPreservesForegroundAndContinuousAlpha(float probability, byte alpha)
+    {
+        var state = new BackgroundState { Current = new(BackgroundKind.Transparent) };
+        using var processor = new BackgroundRemovalProcessor(new ConstantModel { Probability = probability }, backgrounds: state);
+        using var frame = MakeFrame();
+        processor.Process(frame, default);
+        Assert.True(frame.HasAlpha);
+        Assert.Equal(200, frame.Buffer[0]);
+        Assert.InRange(frame.Buffer[3], (byte)Math.Max(0, alpha - 1), alpha);
+    }
+
     [Fact]
     public void ResetRemovesTemporalHistory()
     {

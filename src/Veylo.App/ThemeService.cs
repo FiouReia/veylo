@@ -42,7 +42,7 @@ public sealed class ThemeService : IDisposable
         Set("Success", dark ? "#82D9AC" : "#186A42");
         Set("Warning", dark ? "#F0CA78" : "#805000");
         Set("Error", dark ? "#FFABA6" : "#B3261E");
-        Set("PreviewBackground", "#101318");
+        Set("PreviewBackground", "#202020");
         Set("PreviewText", "#C4CEDB");
         if (SystemParameters.HighContrast)
         {

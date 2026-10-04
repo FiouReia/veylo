@@ -28,6 +28,10 @@ public partial class App : System.Windows.Application
             services.AddSingleton<IVideoSource>(provider => new WindowsCameraSource(
                 operation => Dispatcher.InvokeAsync(operation).Task.Unwrap(),
                 provider.GetRequiredService<ILogger<WindowsCameraSource>>()));
+            services.AddSingleton<ProcessedFrameHub>();
+            services.AddSingleton<PhotoCaptureService>();
+            services.AddSingleton<VideoRecordingService>();
+            services.AddSingleton<CaptureControls>();
             services.AddSingleton<CameraSession>();
             services.AddSingleton<VideoOutput>();
             services.AddSingleton<BackgroundState>();

@@ -91,7 +91,7 @@ Milestone 7 adds `CameraReconnect` above the existing serialized session: captur
 - CPU copies and WPF upload are deliberate initial technical debt. Benchmark before adding Direct3D interop.
 - The shared byte-array pool can grow transiently when previously unseen concurrent demand occurs. A stable managed ownership bound is not a promise of constant process memory or zero allocation.
 - Camera unplug/start-stop races require hardware validation in addition to deterministic tests. No automatic reconnect in Milestone 1.
-- Bound dimensions and frame byte calculations. No unsafe native pointer code, media persistence, network transmission, or microphone capture is needed.
+- Bound dimensions and frame byte calculations. No unsafe native pointer code, network transmission, or microphone capture is needed. Media persistence is explicit through photo and recording commands.
 
 ## Sources
 
@@ -99,3 +99,7 @@ Milestone 7 adds `CameraReconnect` above the existing serialized session: captur
 - [MediaCapture initialization](https://learn.microsoft.com/en-us/uwp/api/windows.media.capture.mediacapture.initializeasync): STA initialization and permission handling.
 - [WinRT APIs from desktop applications](https://learn.microsoft.com/en-us/windows/apps/desktop/modernize/winrt-apis-desktop-apps): Windows target framework integration.
 - [.NET support policy](https://dotnet.microsoft.com/en-us/platform/support/policy): .NET 10 LTS selection.
+
+## Processed media capture
+
+ProcessedFrameHub receives completed composition before preview ownership transfer, retains one pooled latest frame and fans out to a bounded recording consumer. PhotoCaptureService encodes owned snapshots; VideoRecordingService independently feeds FFmpeg with constant-rate BGRA. VideoFrame.HasAlpha defines straight alpha for transparent foreground. Opaque preview/virtual/MP4 paths use #202020 backing. See [capture ownership, encoding and lifecycle](CAPTURE.md).

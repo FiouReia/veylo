@@ -14,7 +14,7 @@ The previous WPF screen gave configuration, primary actions and developer diagno
 | Mode and pixel format | SelectedMode / CanChangeCapture | Settings, Camera; retains live changes |
 | Reload modes | ReloadModesCommand / CanSelect | Settings, Camera; stopped only |
 | Processor/model | SelectedProcessor / CanSelectProcessor | Settings, AI Processing; all Original/Flip/Grayscale/AI/CPU choices retained |
-| Background mode | BackgroundEffect adapter / Backgrounds.Kind | Main screen; None, Blur, Color, Image, Video |
+| Background mode | BackgroundEffect adapter / Backgrounds.Kind | Main screen; Original, None, Blur, Color, Image, Video |
 | Color and Apply | ColorText / ColorCommand | Visible for Color; existing validated hex entry |
 | Blur strength | BlurRadius | Visible for Blur |
 | Choose image/video | ImageCommand / VideoCommand | Visible for the corresponding effect; original loading/error handling |
@@ -28,7 +28,7 @@ The previous WPF screen gave configuration, primary actions and developer diagno
 
 No functionality was removed. Separate virtual start/stop actions were retained because they already represent asynchronous availability and failure states accurately. They are visually secondary to capture.
 
-Selecting a background effect while using a non-AI processor enables the last selected AI processor, or the first available AI processor. None selects Original without deleting media/background preferences. Selecting Flip or Grayscale in Settings also shows None because neither removes the background. Explicit model choices remain available. File/background messages stay available on the main screen while an AI processor is selected.
+Selecting a background effect while using a non-AI processor enables the last selected AI processor, or the first available AI processor. None now selects transparent AI foreground for PNG capture. Original explicitly preserves the camera scene; Flip and Grayscale also show Original because neither removes the background. Explicit model choices remain available. File/background messages stay available on the main screen while an AI processor is selected.
 
 ## Themes and layout
 

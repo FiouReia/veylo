@@ -48,9 +48,9 @@ public sealed class Nv12Converter
                     for (var dx = 0; dx < 2; dx++)
                     {
                         var px = x + dx;
-                        var b = Sample(pixels, px, y0, y1, fy, 0);
-                        var g = Sample(pixels, px, y0, y1, fy, 1);
-                        var r = Sample(pixels, px, y0, y1, fy, 2);
+                        var b = Sample(pixels, frame.HasAlpha, px, y0, y1, fy, 0);
+                        var g = Sample(pixels, frame.HasAlpha, px, y0, y1, fy, 1);
+                        var r = Sample(pixels, frame.HasAlpha, px, y0, y1, fy, 2);
                         target[(y + dy) * Width + px] = (byte)(((66 * r + 129 * g + 25 * b + 128) >> 8) + 16);
                         sumR += r; sumG += g; sumB += b;
                     }
@@ -62,11 +62,17 @@ public sealed class Nv12Converter
             }
         }
     }
-    private int Sample(byte[] source, int x, int y0, int y1, int fy, int channel)
+    private static int Opaque(byte[] pixels, int index, int channel, bool alpha)
+    {
+        if (!alpha) return pixels[index];
+        var a = pixels[index - channel + 3];
+        return (pixels[index] * a + 32 * (255 - a) + 127) / 255;
+    }
+    private int Sample(byte[] source, bool alpha, int x, int y0, int y1, int fy, int channel)
     {
         var fx = _fx[x]; var x0 = _x0[x] + channel; var x1 = _x1[x] + channel;
-        var a = source[y0 + x0] * (256 - fx) + source[y0 + x1] * fx;
-        var b = source[y1 + x0] * (256 - fx) + source[y1 + x1] * fx;
+        var a = Opaque(source, y0 + x0, channel, alpha) * (256 - fx) + Opaque(source, y0 + x1, channel, alpha) * fx;
+        var b = Opaque(source, y1 + x0, channel, alpha) * (256 - fx) + Opaque(source, y1 + x1, channel, alpha) * fx;
         return (a * (256 - fy) + b * fy + 32768) >> 16;
     }
 }

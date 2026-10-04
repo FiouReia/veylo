@@ -72,7 +72,7 @@ try {
   $transform=$main.GetCurrentPattern([System.Windows.Automation.TransformPattern]::Pattern)
   $transform.Resize(740,620)
   Start-Sleep -Milliseconds 250
-  foreach($name in @('Start Camera','Stop / Cancel','Start virtual camera','Stop virtual camera','Settings')) {
+  foreach($name in @('Start Camera','Stop / Cancel','Start virtual camera','Stop virtual camera','Settings','Take photo','Record','Recent photo')) {
    $button=Find $main $name ([System.Windows.Automation.ControlType]::Button)
    if(-not $button -or $button.Current.IsOffscreen){throw "Action unreachable at minimum size: $name"}
   }
@@ -84,7 +84,7 @@ try {
  Start-Sleep -Milliseconds 250
  [VeyloWindowImage]::Save([IntPtr]$main.Current.NativeWindowHandle,(Join-Path $artifacts 'maximized.png'))
  $windowPattern.SetWindowVisualState([System.Windows.Automation.WindowVisualState]::Normal)
- foreach($effect in @('Blur','Color','Image','Video','None')) {
+ foreach($effect in @('Blur','Color','Image','Video','None','Original')) {
   Select-Choice (Find $main 'Background' ([System.Windows.Automation.ControlType]::ComboBox)) $effect
   $expected=switch($effect){'Blur'{'Blur strength'} 'Color'{'Background color'} 'Image'{'Choose image'} 'Video'{'Choose video'} default{''}}
   foreach($pair in @(@('Blur strength',[System.Windows.Automation.ControlType]::Slider),@('Background color',[System.Windows.Automation.ControlType]::Edit),@('Choose image',[System.Windows.Automation.ControlType]::Button),@('Choose video',[System.Windows.Automation.ControlType]::Button))) {

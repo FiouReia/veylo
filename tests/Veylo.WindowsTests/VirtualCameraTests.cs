@@ -19,6 +19,23 @@ public sealed class VirtualCameraTests
         var output = new byte[6]; new Nv12Converter(2, 2).Convert(frame, output, default);
         Assert.Equal(new[] { y, y, y, y, u, v }, output);
     }
+    [Theory]
+    [InlineData(0)]
+    [InlineData(128)]
+    [InlineData(255)]
+    public void AlphaVirtualOutputMatchesRecordedOpaqueFallback(byte alpha)
+    {
+        using var transparent = new VideoFrame(2, 2, 0) { HasAlpha = true };
+        for (var i = 0; i < 16; i += 4)
+        { transparent.Buffer[i] = 220; transparent.Buffer[i + 1] = 60; transparent.Buffer[i + 2] = 150; transparent.Buffer[i + 3] = alpha; }
+        using var flat = transparent.Clone(); flat.Flatten();
+        var converter = new Nv12Converter(2, 2);
+        var actual = new byte[6]; var expected = new byte[6];
+        converter.Convert(transparent, actual, default);
+        converter.Convert(flat, expected, default);
+        Assert.Equal(expected, actual);
+        Assert.True(transparent.HasAlpha);
+    }
     [Fact]
     public void QueuePublishesCompleteNv12AndRejectsOtherWriter()
     {

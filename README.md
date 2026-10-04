@@ -6,11 +6,15 @@ Veylo is a Windows desktop app for live AI background removal and video matting,
 
 Milestones 0–7 implement **camera → bounded processing → accelerated AI person segmentation/matting → blur/color/image/video composition → live preview**. Original, Horizontal Flip and Grayscale remain selectable. Processed frames can also be sent to **Veylo Camera** for compatible desktop consumers.
 
-The UI supports camera/mode selection, live processor switching, start/stop/restart, asynchronous shutdown and structured logs. **RVM MobileNetV3** is now a second selectable AI model; **AI background removal** remains PP-HumanSeg. Metrics show capture/processing/preview FPS, dropped frames, queue depths, callback-to-preview latency and AI stage times. Veylo does not save camera frames or send them over the network; enabled virtual output shares processed frames with local camera consumers.
+The UI supports camera/mode selection, live processor switching, start/stop/restart, asynchronous shutdown and structured logs. **RVM MobileNetV3** is now a second selectable AI model; **AI background removal** remains PP-HumanSeg. Metrics show capture/processing/preview FPS, dropped frames, queue depths, callback-to-preview latency and AI stage times. Veylo saves processed photos and videos only on your capture commands. It does not send frames over the network; enabled virtual output shares processed frames with local camera consumers.
+
+## Photos and recording
+
+Use the preview camera icon (**Ctrl+Shift+P**) to save a full-resolution PNG, or **Record / Ctrl+R** for silent MP4. **None removes the background and preserves PNG transparency**; choose **Original** to keep the camera scene. MP4 uses a dark backing for transparent areas. Folders, recording FPS and quality are in Settings. See [capture architecture, controls and limitations](docs/CAPTURE.md).
 
 ## Current status
 
-Milestone 7 adds saved preferences, bounded camera reconnect, safe startup after a crash, diagnostic collection and versioned per-user installation. See [reliability and installation](docs/HARDENING.md). Virtual-camera output retains explicit start/stop controls and failure isolation. Both AI models, all four backgrounds, DirectML and explicit CPU choices remain available. Release builds with zero warnings/errors; 98 automated tests pass. FFmpeg and Chrome received the real virtual-camera test pattern; live capture/output switching and cleanup passed. Provider traces verify actual GPU execution and image diagnostics compare CPU/GPU output. Live switching, stop/restart and close passed on Windows 10 with an Iriun software camera; physical-camera/Windows 11 acceptance remains outstanding.
+Milestone 7 adds saved preferences, bounded camera reconnect, safe startup after a crash, diagnostic collection and versioned per-user installation. See [reliability and installation](docs/HARDENING.md). Virtual-camera output retains explicit start/stop controls and failure isolation. Both AI models, all four backgrounds, DirectML and explicit CPU choices remain available. Release builds with zero warnings/errors; 111 automated tests pass. FFmpeg and Chrome received the real virtual-camera test pattern; live capture/output switching and cleanup passed. Provider traces verify actual GPU execution and image diagnostics compare CPU/GPU output. Live switching, stop/restart and close passed on Windows 10 with an Iriun software camera; physical-camera/Windows 11 acceptance remains outstanding.
 
 The Milestone 4 baseline on the available Quadro RTX 4000 measured **18.73 ms/frame for PP-HumanSeg** and **66.58 ms/frame for RVM** with DirectML, versus 26.89 and 159.52 ms on the same runtime's CPU path. Live RVM measured about 31 ms processing and 14.4 FPS preview, limited by the source's delivered rate. The different static/live results are reported separately; end-to-end 30 FPS is not established. See [acceleration details](docs/GPU.md), [measurements](docs/PERFORMANCE.md) and [model setup](docs/MODEL.md).
 
@@ -31,7 +35,7 @@ From the repository root in PowerShell:
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/Setup-Model.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/Setup-RvmModel.ps1
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts/Setup-FFmpeg.ps1 # optional: video backgrounds
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/Setup-FFmpeg.ps1 # optional: video backgrounds and MP4 recording
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/Setup-VirtualCamera.ps1 # optional: virtual output
 dotnet restore Veylo.sln --locked-mode
 dotnet build Veylo.sln -c Release --no-restore

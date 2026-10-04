@@ -31,18 +31,18 @@ public sealed class MainViewModel : INotifyPropertyChanged
         get => _selectedTheme;
         set { if (_selectedTheme == value) return; _selectedTheme = value; _themeService?.Apply(value); Changed(); SaveSettings(); }
     }
-    public string[] BackgroundEffects { get; } = ["None", "Blur", "Color", "Image", "Video"];
+    public string[] BackgroundEffects { get; } = ["Original", "None", "Blur", "Color", "Image", "Video"];
     public bool IsAiSelected => SelectedProcessor is Veylo.AI.BackgroundRemovalProcessor or Veylo.AI.RvmProcessor;
     public string BackgroundEffect
     {
-        get => !IsAiSelected ? "None" : Backgrounds.Kind == BackgroundKind.Solid ? "Color" : Backgrounds.Kind.ToString();
+        get => !IsAiSelected ? "Original" : Backgrounds.Kind == BackgroundKind.Transparent ? "None" : Backgrounds.Kind == BackgroundKind.Solid ? "Color" : Backgrounds.Kind.ToString();
         set
         {
             if (!BackgroundEffects.Contains(value) || value == BackgroundEffect) return;
-            if (value == "None") SelectedProcessor = VideoProcessors.Original;
+            if (value == "Original") SelectedProcessor = VideoProcessors.Original;
             else
             {
-                var kind = value == "Color" ? BackgroundKind.Solid : Enum.Parse<BackgroundKind>(value);
+                var kind = value == "None" ? BackgroundKind.Transparent : value == "Color" ? BackgroundKind.Solid : Enum.Parse<BackgroundKind>(value);
                 Backgrounds.Kind = kind;
                 if (!IsAiSelected && (_lastAiProcessor ?? Processors.FirstOrDefault(p => p is Veylo.AI.BackgroundRemovalProcessor or Veylo.AI.RvmProcessor)) is { } processor)
                     SelectedProcessor = processor;
@@ -81,6 +81,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public bool CanSelect => !_busy && !_stopping && !_session.IsRunning && !_closing;
     public bool CanChangeCapture => !_busy && !_stopping && !_closing && !_outputBusy;
     public bool CanSelectProcessor => !_closing;
+    public CaptureControls? Capture { get; }
     public BackgroundControls Backgrounds { get; }
     public IReadOnlyList<IVideoProcessor> Processors { get; }
     public IVideoProcessor SelectedProcessor
@@ -91,6 +92,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
             if (value is null || _closing || ReferenceEquals(value, _session.Processor)) return;
             _session.SelectProcessor(value);
             if (IsAiSelected) _lastAiProcessor = value;
+            Capture?.Update(BackgroundEffect == "None");
             Changed(nameof(BackgroundEffect)); Changed(nameof(ProcessingState)); Changed(nameof(IsAiSelected));
             UpdateBackgroundActivity();
             Changed();
@@ -145,7 +147,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     public MainViewModel(CameraSession session, PreviewRenderer renderer, ILogger<MainViewModel> logger,
         IReadOnlyList<IVideoProcessor>? processors = null, BackgroundControls? backgrounds = null, VideoOutput? output = null,
-        SettingsStore? settingsStore = null, RunState? runState = null, ThemeService? themeService = null)
+        SettingsStore? settingsStore = null, RunState? runState = null, ThemeService? themeService = null, CaptureControls? capture = null)
     {
         Backgrounds = backgrounds ?? new BackgroundControls(new BackgroundState());
         Processors = processors ?? VideoProcessors.All;
@@ -155,6 +157,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         _output = output ?? new VideoOutput();
         _settingsStore = settingsStore;
         _saved = settingsStore?.Load() ?? new();
+        Capture = capture; Capture?.Restore(_saved);
         _themeService = themeService;
         _selectedTheme = _saved.Theme;
         _themeService?.Apply(_selectedTheme);
@@ -184,7 +187,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         _initialized = true;
     });
     private void OnBackgroundChanged(object? sender, PropertyChangedEventArgs args)
-    { if (args.PropertyName == nameof(BackgroundControls.Kind)) Changed(nameof(BackgroundEffect)); }
+    { if (args.PropertyName == nameof(BackgroundControls.Kind)) { Changed(nameof(BackgroundEffect)); Capture?.Update(BackgroundEffect == "None"); } }
     private void SaveSettings()
     {
         if (!_initialized || _settingsStore is null) return;
@@ -193,6 +196,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
             CameraId = SelectedCamera?.Id ?? _saved.CameraId,
             Mode = SelectedMode ?? _saved.Mode, Processor = SelectedProcessor.Name, AutoReconnect = AutoReconnect, Theme = SelectedTheme
         });
+        settings = Capture?.Save(settings) ?? settings;
         if (settings == _lastSaved) return;
         try { _settingsStore.Save(settings); _saved = settings; _lastSaved = settings; }
         catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException)
@@ -358,6 +362,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     private void OnMetrics(object? sender, EventArgs args)
     {
+        Capture?.Update(BackgroundEffect == "None");
         SaveSettings();
         UpdateBackgroundActivity();
         Backgrounds.Poll();
@@ -435,6 +440,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         ClearPreview();
         await Backgrounds.DisposeAsync();
         await _session.DisposeAsync();
+        if (Capture is not null) await Capture.DisposeAsync();
         await _output.DisposeAsync();
     }
 

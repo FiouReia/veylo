@@ -3,7 +3,7 @@ using Microsoft.Extensions.Logging;
 namespace Veylo.Core;
 
 /// <summary>Owns serialized device operations and session buffers; independent of presentation.</summary>
-public sealed class CameraSession(IVideoSource source, ILogger<CameraSession> logger, VideoOutput? output = null) : IAsyncDisposable
+public sealed class CameraSession(IVideoSource source, ILogger<CameraSession> logger, VideoOutput? output = null, ProcessedFrameHub? processedFrames = null) : IAsyncDisposable
 {
     private readonly SemaphoreSlim _operations = new(1, 1);
     private FrameProcessingPipeline? _active;
@@ -53,9 +53,10 @@ public sealed class CameraSession(IVideoSource source, ILogger<CameraSession> lo
             ObjectDisposedException.ThrowIf(_disposed, this);
             if (IsRunning) throw new InvalidOperationException("Camera is already running.");
             Volatile.Write(ref _failure, null);
+            processedFrames?.Begin();
             FrameProcessingPipeline? pipeline = null;
             pipeline = new FrameProcessingPipeline(() => Processor,
-                error => _ = Task.Run(() => HandleFailureAsync(pipeline!, error)), output);
+                error => _ = Task.Run(() => HandleFailureAsync(pipeline!, error)), output, processedFrames);
             Volatile.Write(ref _active, pipeline);
             try
             {
@@ -100,8 +101,9 @@ public sealed class CameraSession(IVideoSource source, ILogger<CameraSession> lo
 
     private async Task StopCoreAsync()
     {
+        var captureFinished = processedFrames?.EndAsync(Failure is null ? "Camera stopped" : "Camera interrupted: " + Failure.Message) ?? Task.CompletedTask;
         var pipeline = Interlocked.Exchange(ref _active, null);
-        if (pipeline is null) { if (output is not null) await output.StopAsync().ConfigureAwait(false); return; }
+        if (pipeline is null) { await captureFinished.ConfigureAwait(false); if (output is not null) await output.StopAsync().ConfigureAwait(false); return; }
         // Close both handoffs and cancel processing before stopping the native source.
         var processingStopped = pipeline.StopAsync();
         try
@@ -112,6 +114,7 @@ public sealed class CameraSession(IVideoSource source, ILogger<CameraSession> lo
         finally
         {
             await processingStopped.ConfigureAwait(false);
+            await captureFinished.ConfigureAwait(false);
             if (output is not null) await output.StopAsync().ConfigureAwait(false);
         }
         var metrics = pipeline.Sample();

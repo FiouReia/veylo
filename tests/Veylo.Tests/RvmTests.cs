@@ -8,6 +8,15 @@ namespace Veylo.Tests;
 public sealed class RvmTests
 {
     [Fact]
+    public void TransparentUpsamplingPreservesSoftAlphaWithoutColorFringes()
+    {
+        using var frame = new VideoFrame(3, 1, 0);
+        new MattingCompositor().Compose(frame, [1, 0, 0, 0, 0, 1], [1, 0], 2, 1, transparent: true);
+        Assert.True(frame.HasAlpha);
+        Assert.Equal(new byte[] { 0, 0, 255, 255, 0, 0, 255, 128, 0, 0, 0, 0 },
+            frame.Buffer.AsSpan(0, frame.Length).ToArray());
+    }
+    [Fact]
     public void PreprocessingUsesRgbZeroToOneAndBilinearCoordinates()
     {
         using var frame = new VideoFrame(2, 1, 0);

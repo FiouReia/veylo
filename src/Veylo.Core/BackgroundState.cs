@@ -1,6 +1,6 @@
 namespace Veylo.Core;
 
-public enum BackgroundKind { Solid, Blur, Image, Video }
+public enum BackgroundKind { Solid, Blur, Image, Video, Transparent }
 
 public sealed record BackgroundSelection(BackgroundKind Kind = BackgroundKind.Solid,
     uint Color = 0xff202020, int BlurRadius = 8, BackgroundFrames? Frames = null);

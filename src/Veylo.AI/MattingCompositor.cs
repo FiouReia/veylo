@@ -13,7 +13,7 @@ public sealed class MattingCompositor
     private int _sourceWidth, _targetWidth;
 
     public void Compose(VideoFrame frame, ReadOnlySpan<float> foreground, ReadOnlySpan<float> alpha,
-        int width, int height, CancellationToken token = default, BackgroundSurface background = default)
+        int width, int height, CancellationToken token = default, BackgroundSurface background = default, bool transparent = false)
     {
         var count = checked(width * height);
         if (width < 1 || height < 1 || alpha.Length != count || foreground.Length != checked(3 * count))
@@ -39,6 +39,7 @@ public sealed class MattingCompositor
                 _x0[x] = (int)sx; _x1[x] = Math.Min((int)sx + 1, width - 1); _fx[x] = sx - (int)sx;
             }
         }
+        frame.HasAlpha = transparent;
         var pixels = MemoryMarshal.Cast<byte, uint>(frame.Buffer.AsSpan(0, frame.Length));
         var row0Index = -1; var row1Index = -1;
         for (var y = 0; y < frame.Height; y++)
@@ -59,11 +60,20 @@ public sealed class MattingCompositor
             for (var x = 0; x < frame.Width; x++)
             {
                 var value = _row0[x] * (1 - fy) + _row1[x] * fy;
-                pixels[y * frame.Width + x] = BgraPacking.Pack(value + background.At(y * frame.Width + x) * (1 - value.W));
+                pixels[y * frame.Width + x] = transparent ? PackTransparent(value)
+                    : BgraPacking.Pack(value + background.At(y * frame.Width + x) * (1 - value.W));
             }
         }
     }
 
+    private static uint PackTransparent(Vector4 value)
+    {
+        // Resize in premultiplied space, then convert once to canonical straight BGRA for PNG/WPF.
+        var alpha = Math.Clamp(value.W, 0, 1);
+        if (alpha <= 0) return 0;
+        var rgb = BgraPacking.Pack(value / alpha) & 0x00ffffff;
+        return rgb | ((uint)Math.Clamp((int)MathF.Round(alpha * 255), 0, 255) << 24);
+    }
     private void ResizeRow(int y, int width, Vector4[] row)
     {
         var offset = y * width;

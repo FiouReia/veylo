@@ -72,6 +72,7 @@ public sealed class BackgroundRemovalProcessor(IBackgroundRemovalModel model, st
         }
         _hasHistory = true; _lastTimestamp = frame.ArrivalTimestamp;
         var refined = Stopwatch.GetTimestamp();
+        frame.HasAlpha = selection.Kind == BackgroundKind.Transparent;
         var background = _backgroundRenderer.Render(frame, selection, cancellationToken);
         var pixels = MemoryMarshal.Cast<byte, uint>(frame.Buffer.AsSpan(0, frame.Length));
         for (var y = 0; y < frame.Height; y++)
@@ -90,7 +91,9 @@ public sealed class BackgroundRemovalProcessor(IBackgroundRemovalModel model, st
                 var pixel = pixels[offset];
                 var color = new Vector4(pixel & 255, (pixel >> 8) & 255, (pixel >> 16) & 255, 255);
                 var backdrop = background.At(offset);
-                pixels[offset] = BgraPacking.Pack(backdrop + (color - backdrop) * alpha);
+                pixels[offset] = frame.HasAlpha
+                    ? (pixel & 0x00ffffff) | ((uint)Math.Clamp((int)MathF.Round(alpha * 255), 0, 255) << 24)
+                    : BgraPacking.Pack(backdrop + (color - backdrop) * alpha);
             }
         }
         var finished = Stopwatch.GetTimestamp();

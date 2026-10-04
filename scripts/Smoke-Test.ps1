@@ -1,5 +1,6 @@
 param(
     [switch]$Capture,
+    [switch]$Photos,
     [string]$ExecutablePath = '',
     [switch]$Effects,
     [switch]$Ai,
@@ -44,6 +45,10 @@ if ($ExecutablePath) { $executable = [IO.Path]::GetFullPath($ExecutablePath) }
 if (-not (Test-Path -LiteralPath $executable)) { throw 'Build Release first: dotnet build Veylo.sln -c Release' }
 $previousDataDirectory = $env:VEYLO_DATA_DIRECTORY
 $testDataDirectory = Join-Path $projectRoot ('.local\smoke-profile-' + [guid]::NewGuid().ToString('N'))
+if ($Photos) {
+    [void](New-Item -ItemType Directory -Path $testDataDirectory -Force)
+    @{Version=1;PhotoDirectory=$testDataDirectory;VideoDirectory=$testDataDirectory} | ConvertTo-Json | Set-Content (Join-Path $testDataDirectory 'settings.json')
+}
 $env:VEYLO_DATA_DIRECTORY = $testDataDirectory
 try { $process = Start-Process -FilePath $executable -WorkingDirectory $projectRoot -WindowStyle Hidden -PassThru }
 finally { $env:VEYLO_DATA_DIRECTORY = $previousDataDirectory }
@@ -226,13 +231,21 @@ try {
         }
         if ($Backgrounds) {
             foreach ($model in @('AI background removal', 'RVM MobileNetV3')) {
-                foreach ($background in @('Solid', 'Blur', 'Image', 'Video')) {
+                foreach ($background in @('Solid', 'Blur', 'Image', 'Video', 'None')) {
                     $choice = if ($background -eq 'Solid') { 'Color' } else { $background }
                     Select-Item 'Background' { param($itemName) $itemName -eq $choice }
                     if ($background -eq 'Image') { Choose-BackgroundFile 'Choose image' $ImageBackground }
                     if ($background -eq 'Video') { Choose-BackgroundFile 'Choose video' $VideoBackground }
 
                     $sample = Measure-Effect $model
+                    if ($Photos) {
+                        $beforePhotos=@(Get-ChildItem $testDataDirectory -Filter *.png).Count
+                        Wait-Until {(Find-Name 'Take photo').Current.IsEnabled} 'photo available'
+                        Invoke-Button 'Take photo'
+                        Wait-Until {@(Get-ChildItem $testDataDirectory -Filter *.png).Count -gt $beforePhotos} 'processed photo saved'
+                        $savedPhoto=(Get-ChildItem $testDataDirectory -Filter *.png | Sort-Object LastWriteTime -Descending | Select-Object -First 1).FullName
+                        $sample | Add-Member -NotePropertyName Photo -NotePropertyValue $savedPhoto
+                    }
                     $sample | Add-Member -NotePropertyName Background -NotePropertyValue $background
                     if ($sample.AveragePreviewFps -le 0) { throw 'Background effect stopped preview.' }
                     $result.EffectSamples += $sample

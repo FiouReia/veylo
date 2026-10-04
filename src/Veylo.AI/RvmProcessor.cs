@@ -33,7 +33,7 @@ public sealed class RvmProcessor(RvmModel model, string name = "RVM MobileNetV3"
         }
         var timing = model.Predict(frame, token);
         var predicted = Stopwatch.GetTimestamp();
-        _compositor.Compose(frame, model.Foreground, model.Alpha, model.Width, model.Height, token, _backgroundRenderer.Render(frame, selection, token));
+        _compositor.Compose(frame, model.Foreground, model.Alpha, model.Width, model.Height, token, _backgroundRenderer.Render(frame, selection, token), selection.Kind == BackgroundKind.Transparent);
         var composition = Stopwatch.GetElapsedTime(predicted).TotalMilliseconds;
         lock (_metrics)
         {

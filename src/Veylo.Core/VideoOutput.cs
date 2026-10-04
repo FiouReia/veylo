@@ -103,7 +103,7 @@ public sealed class VideoOutput : IAsyncDisposable
                 VideoFrame? copy = null;
                 try
                 {
-                    copy = new(frame.Width, frame.Height, frame.ArrivalTimestamp);
+                    copy = new(frame.Width, frame.Height, frame.ArrivalTimestamp) { HasAlpha = frame.HasAlpha };
                     frame.Buffer.AsSpan(0, frame.Length).CopyTo(copy.Buffer);
                     _frames.Publish(copy); copy = null; _signal.Set();
                 }

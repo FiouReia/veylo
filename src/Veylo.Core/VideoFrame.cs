@@ -7,6 +7,8 @@ public sealed class VideoFrame : IDisposable
 {
     private byte[]? _buffer;
     private readonly ArrayPool<byte> _pool;
+    /// <summary>True means straight (not premultiplied) BGRA alpha is meaningful.</summary>
+    public bool HasAlpha { get; set; }
     public int Width { get; }
     public int Height { get; }
     public int Stride { get; }
@@ -29,6 +31,28 @@ public sealed class VideoFrame : IDisposable
         _buffer = _pool.Rent(Length);
     }
 
+    public VideoFrame Clone()
+    {
+        var copy = new VideoFrame(Width, Height, ArrivalTimestamp, _pool) { HasAlpha = HasAlpha,
+            ProcessingStartedTimestamp = ProcessingStartedTimestamp, ProcessingFinishedTimestamp = ProcessingFinishedTimestamp };
+        Buffer.AsSpan(0, Length).CopyTo(copy.Buffer);
+        return copy;
+    }
+    /// <summary>Opaque consumers use the same #202020 backing as preview; mutate only an owned frame.</summary>
+    public void Flatten(byte backing = 32)
+    {
+        var bytes = Buffer;
+        for (var i = 0; i < Length; i += 4)
+        {
+            if (HasAlpha)
+            {
+                var alpha = bytes[i + 3];
+                for (var c = 0; c < 3; c++) bytes[i + c] = (byte)((bytes[i + c] * alpha + backing * (255 - alpha) + 127) / 255);
+            }
+            bytes[i + 3] = 255;
+        }
+        HasAlpha = false;
+    }
     public void Dispose()
     {
         var buffer = Interlocked.Exchange(ref _buffer, null);

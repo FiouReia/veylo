@@ -157,6 +157,34 @@ public sealed class CameraSessionTests
         Assert.Same(VideoProcessors.HorizontalFlip, session.Processor);
     }
 
+    [Fact]
+    public async Task DeviceFailureClosesProcessedConsumersAndReleasesSnapshots()
+    {
+        var source = new FakeSource();
+        await using var hub = new ProcessedFrameHub();
+        await using var session = new CameraSession(source, NullLogger<CameraSession>.Instance, processedFrames: hub);
+        await session.StartAsync(Device, Mode, default);
+        var pool = new TrackingPool();
+        source.Receive!(new VideoFrame(2, 2, 0, pool));
+        using (var preview = await PipelineTestFrames.TakeAsync(session.Frames!)) { }
+        Assert.True(hub.HasFrame());
+        var consumer = new CompletionConsumer();
+        hub.Attach(consumer);
+        source.Failed!(new IOException("Disconnected"));
+        await consumer.Done.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await session.StopAsync();
+        Assert.Contains("Camera interrupted", consumer.Reason);
+        Assert.False(hub.HasFrame());
+        Assert.Equal(2, pool.Returned);
+    }
+
+    private sealed class CompletionConsumer : IProcessedFrameConsumer
+    {
+        public TaskCompletionSource Done { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public string? Reason;
+        public void Publish(VideoFrame frame) { }
+        public Task CompleteAsync(string reason) { Reason = reason; Done.TrySetResult(); return Task.CompletedTask; }
+    }
     private sealed class ThrowingProcessor : IVideoProcessor
     {
         public string Name => "Broken test processor";
